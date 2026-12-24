@@ -1,0 +1,5 @@
+#!/bin/sh
+# Starts the graphical session.
+export HOME=/root USER=root SHELL=/bin/ash PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+cd /root
+exec xinit /etc/X11/session -- /usr/bin/X :0 vt1 -nolisten tcp -br -quiet >/tmp/x.log 2>&1

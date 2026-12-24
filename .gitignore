@@ -1,0 +1,8 @@
+build/
+web/disk/
+web/kernel.bin
+web/emulator.wasm
+emulator/target/
+node_modules/
+.cloudflare/
+.DS_Store

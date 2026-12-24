@@ -1,0 +1,7 @@
+xterm*font: -*-terminus-medium-*-*-*-16-*-*-*-*-*-iso10646-1
+xterm*geometry: 80x24
+xterm*background: #000000
+xterm*foreground: #d0d0d0
+xterm*saveLines: 2000
+xterm*loginShell: true
+xterm*utf8: 1

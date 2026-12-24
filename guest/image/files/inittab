@@ -1,0 +1,5 @@
+::sysinit:/etc/rc.boot
+::respawn:/usr/bin/desktop
+ttyS0::respawn:/bin/login -f root
+::shutdown:/bin/umount -a -r
+::ctrlaltdel:/sbin/reboot

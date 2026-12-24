@@ -1,0 +1,2 @@
+#!/bin/sh
+exec doom-engine -iwad /usr/share/games/doom/freedoom1.wad "$@"

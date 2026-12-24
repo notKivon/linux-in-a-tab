@@ -1,0 +1,4 @@
+# Each disk image has its own folder, so its files never change.
+/disk/:image/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

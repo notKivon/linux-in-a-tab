@@ -1,0 +1,13 @@
+TaskBarShowWorkspaces=0
+TaskBarShowCPUStatus=1
+TaskBarShowNetStatus=0
+TaskBarShowMEMStatus=0
+TaskBarShowAPMStatus=0
+TaskBarShowMailboxStatus=0
+TimeFormat="%H:%M"
+ShowProgramsMenu=0
+ShowThemesMenu=1
+OpaqueMove=1
+OpaqueResize=0
+RebootCommand="reboot"
+ShutdownCommand="poweroff"

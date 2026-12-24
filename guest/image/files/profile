@@ -1,0 +1,4 @@
+export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin EDITOR=nano PAGER=less LANG=C.UTF-8
+export PS1='\u@\h:\w\$ '
+alias ls='ls --color=auto' ll='ls -l'
+export TZ="$(tr '\0' '\n' < /proc/1/environ | sed -n 's/^TZ=//p')"

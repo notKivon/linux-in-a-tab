@@ -1,0 +1,11 @@
+{
+  "name": "linux-in-a-tab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "cf deploy ./web"
+  },
+  "devDependencies": {
+    "cf": "^1.4.0"
+  }
+}

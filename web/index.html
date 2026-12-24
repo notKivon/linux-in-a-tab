@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Linux in a tab</title>
+<meta name="description" content="Real Linux, running in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect width='16' height='13' rx='2' fill='%23cfc6b1'/><rect x='2' y='2' width='12' height='8' fill='%23008080'/><rect x='5' y='13' width='6' height='2' fill='%23a89f8a'/></svg>">
+<style>
+:root {
+  color-scheme: light dark;
+  --desk: light-dark(#5c7f86, #16282d);
+  --case: light-dark(#d9d1bd, #8d8675);
+  --edge: light-dark(#f1ebdc, #aaa28f);
+  --shade: light-dark(#a79e88, #5a5548);
+  --ink: light-dark(#3b372d, #14120e);
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; place-items: center; padding: 12px; overflow: hidden;
+  background: var(--desk); color: var(--ink);
+  font: 14px/1.4 "DejaVu Sans", Verdana, Geneva, sans-serif;
+}
+main {
+  --fit: min(100vw - 24px, (100vh - 24px - 62px) * 4 / 3);
+  width: min(var(--fit), 1360px);
+  padding: 18px 18px 0; border-radius: 12px;
+  background: var(--case);
+  box-shadow: inset 2px 2px 0 var(--edge), inset -2px -2px 0 var(--shade), 0 14px 30px #0006;
+}
+#screen {
+  position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 4px; overflow: hidden;
+  box-shadow: 0 0 0 2px var(--shade), 0 0 0 4px var(--edge);
+}
+canvas { display: block; width: 100%; height: 100%; cursor: none; touch-action: none; outline: none; }
+#message {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
+  padding: 16px; background: #000; color: #d0d0d0; text-align: center;
+}
+#message p { margin: 0; max-width: 46ch; }
+[hidden] { display: none !important; }
+footer { display: flex; align-items: center; gap: 10px; height: 44px; padding-top: 4px; }
+#light { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--shade); box-shadow: inset 0 1px 2px #0008; }
+#light.on { background: #3ddc5a; }
+#light.busy { background: #ffb52e; }
+#status { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+button {
+  flex: none; padding: 5px 12px; border: 0; border-radius: 3px; font: inherit; color: var(--ink); cursor: pointer;
+  background: var(--case); box-shadow: inset 1px 1px 0 var(--edge), inset -1px -1px 0 var(--shade), 0 0 0 1px var(--shade);
+}
+footer a { color: inherit; }
+button:active { box-shadow: inset 1px 1px 0 var(--shade), 0 0 0 1px var(--shade); }
+button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+#screen:fullscreen { display: grid; place-items: center; border-radius: 0; aspect-ratio: auto; }
+#screen:fullscreen canvas { width: min(100vw, 100vh * 4 / 3); height: min(100vh, 100vw * 3 / 4); }
+dialog { max-width: 40ch; border: 0; border-radius: 8px; padding: 20px; background: var(--case); color: var(--ink); }
+dialog::backdrop { background: #0008; }
+dialog p { margin: 0 0 16px; }
+dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+</style>
+</head>
+<body>
+<main>
+  <div id="screen">
+    <canvas id="canvas" width="1024" height="768" tabindex="0" aria-label="Linux desktop"></canvas>
+    <div id="message"><p id="text">Real Linux, running in your browser. Downloads about 27&nbsp;MB.</p><button id="again">Start</button></div>
+  </div>
+  <footer>
+    <span id="light"></span>
+    <span id="status" role="status"></span>
+    <a href="https://github.com/notKivon/linux-in-a-tab">Source</a>
+    <button id="erase">Erase disk</button>
+    <button id="full">Full screen</button>
+  </footer>
+</main>
+<dialog id="confirm">
+  <p>Erase all files and settings on this disk?</p>
+  <form method="dialog"><button value="">Cancel</button><button value="erase">Erase</button></form>
+</dialog>
+<script type="module" src="page.js"></script>
+</body>
+</html>
