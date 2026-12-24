@@ -1,5 +1,6 @@
 {
   "name": "linux-in-a-tab",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {

@@ -52,6 +52,6 @@ The processor uses safe Rust with no dependencies, to suit [Rattle](https://gith
 - 256 MB of memory and a 768 MB disk.
 - US keyboard layout.
 
-## Sources
+## Licence
 
-[SOURCES.md](SOURCES.md) lists the software inside the disk image, with licences and source code.
+The code in this repository is under the [MIT licence](LICENSE). The software inside the disk image keeps its own licences; [SOURCES.md](SOURCES.md) lists them, with source code.
