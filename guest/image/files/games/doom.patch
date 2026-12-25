@@ -1,0 +1,137 @@
+diff --git a/doomgeneric/g_game.c b/doomgeneric/g_game.c
+index 9954d78..8edbe9c 100644
+--- a/doomgeneric/g_game.c
++++ b/doomgeneric/g_game.c
+@@ -730,6 +730,8 @@ static void SetMouseButtons(unsigned int buttons_mask)
+ // G_Responder  
+ // Get info needed to make ticcmd_ts for the players.
+ // 
++int DG_Alias(int key);
++
+ boolean G_Responder (event_t* ev) 
+ { 
+     // allow spy mode changes even during the demo
+@@ -815,20 +817,20 @@ boolean G_Responder (event_t* ev)
+ 	}
+         else if (ev->data1 <NUMKEYS) 
+         {
+-	    gamekeydown[ev->data1] = true; 
++	    gamekeydown[DG_Alias(ev->data1)] = true; 
+         }
+ 
+ 	return true;    // eat key down events 
+  
+       case ev_keyup: 
+ 	if (ev->data1 <NUMKEYS) 
+-	    gamekeydown[ev->data1] = false; 
++	    gamekeydown[DG_Alias(ev->data1)] = false; 
+ 	return false;   // always let key up events filter down 
+ 		 
+       case ev_mouse: 
+         SetMouseButtons(ev->data1);
+-	mousex = ev->data2*(mouseSensitivity+5)/10; 
+-	mousey = ev->data3*(mouseSensitivity+5)/10; 
++	mousex += ev->data2*(mouseSensitivity+5)/10; 
++	mousey += ev->data3*(mouseSensitivity+5)/10; 
+ 	return true;    // eat events 
+  
+       case ev_joystick: 
+diff --git a/doomgeneric/i_video.c b/doomgeneric/i_video.c
+index 84bebde..5d37664 100644
+--- a/doomgeneric/i_video.c
++++ b/doomgeneric/i_video.c
+@@ -84,7 +84,7 @@ struct color colors[256];
+ 
+ #else  // CMAP256
+ 
+-static struct color colors[256];
++struct color colors[256];
+ 
+ 
+ #endif  // CMAP256
+@@ -314,61 +314,6 @@ void I_UpdateNoBlit (void)
+ {
+ }
+ 
+-//
+-// I_FinishUpdate
+-//
+-
+-void I_FinishUpdate (void)
+-{
+-    int y;
+-    int x_offset, y_offset, x_offset_end;
+-    unsigned char *line_in, *line_out;
+-
+-    /* Offsets in case FB is bigger than DOOM */
+-    /* 600 = s_Fb heigt, 200 screenheight */
+-    /* 600 = s_Fb heigt, 200 screenheight */
+-    /* 2048 =s_Fb width, 320 screenwidth */
+-    y_offset     = (((s_Fb.yres - (SCREENHEIGHT * fb_scaling)) * s_Fb.bits_per_pixel/8)) / 2;
+-    x_offset     = (((s_Fb.xres - (SCREENWIDTH  * fb_scaling)) * s_Fb.bits_per_pixel/8)) / 2; // XXX: siglent FB hack: /4 instead of /2, since it seems to handle the resolution in a funny way
+-    //x_offset     = 0;
+-    x_offset_end = ((s_Fb.xres - (SCREENWIDTH  * fb_scaling)) * s_Fb.bits_per_pixel/8) - x_offset;
+-
+-    /* DRAW SCREEN */
+-    line_in  = (unsigned char *) I_VideoBuffer;
+-    line_out = (unsigned char *) DG_ScreenBuffer;
+-
+-    y = SCREENHEIGHT;
+-
+-    while (y--)
+-    {
+-        int i;
+-        for (i = 0; i < fb_scaling; i++) {
+-            line_out += x_offset;
+-#ifdef CMAP256
+-            if (fb_scaling == 1) {
+-                memcpy(line_out, line_in, SCREENWIDTH); /* fb_width is bigger than Doom SCREENWIDTH... */
+-            } else {
+-                int j;
+-
+-                for (j = 0; j < SCREENWIDTH; j++) {
+-                    int k;
+-                    for (k = 0; k < fb_scaling; k++) {
+-                        line_out[j * fb_scaling + k] = line_in[j];
+-                    }
+-                }
+-            }
+-#else
+-            //cmap_to_rgb565((void*)line_out, (void*)line_in, SCREENWIDTH);
+-            cmap_to_fb((void*)line_out, (void*)line_in, SCREENWIDTH);
+-#endif
+-            line_out += (SCREENWIDTH * fb_scaling * (s_Fb.bits_per_pixel/8)) + x_offset_end;
+-        }
+-        line_in += SCREENWIDTH;
+-    }
+-
+-	DG_DrawFrame();
+-}
+-
+ //
+ // I_ReadScreen
+ //
+diff --git a/doomgeneric/m_controls.c b/doomgeneric/m_controls.c
+index f0ffa01..b08d065 100644
+--- a/doomgeneric/m_controls.c
++++ b/doomgeneric/m_controls.c
+@@ -103,8 +103,8 @@ int mousebstraferight = -1;
+ int mousebbackward = -1;
+ int mousebuse = -1;
+ 
+-int mousebprevweapon = -1;
+-int mousebnextweapon = -1;
++int mousebprevweapon = 4;
++int mousebnextweapon = 3;
+ 
+ 
+ int key_message_refresh = KEY_ENTER;
+@@ -180,7 +180,7 @@ int key_menu_screenshot = 0;
+ int joybfire = 0;
+ int joybstrafe = 1;
+ int joybuse = 3;
+-int joybspeed = 2;
++int joybspeed = 29; // always run
+ 
+ int joybstrafeleft = -1;
+ int joybstraferight = -1;

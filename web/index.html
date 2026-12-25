@@ -85,6 +85,7 @@ dialog form div { display: flex; justify-content: flex-end; gap: 10px; }
 body.typing { place-items: start center; }
 @media (max-width: 600px) { body { padding: 6px; } main { --fit: 100vw - 12px; padding: 8px 8px 0; } }
 </style>
+<link rel="stylesheet" href="games.css">
 </head>
 <body>
 <main>
@@ -113,6 +114,7 @@ body.typing { place-items: start center; }
 </main>
 <textarea id="typing" aria-label="Type into Linux" tabindex="-1" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
 <div id="menu" popover>
+  <button id="play">Games…</button>
   <button id="add">Add files…</button>
   <button id="network">Network…</button>
   <button id="mute">Mute</button>
@@ -134,6 +136,12 @@ body.typing { place-items: start center; }
   <form method="dialog">
     <p>Replace this disk with the backup?</p>
     <div><button value="">Cancel</button><button value="yes">Replace</button></div>
+  </form>
+</dialog>
+<dialog id="games">
+  <form method="dialog">
+    <p></p>
+    <div><button>Cancel</button></div>
   </form>
 </dialog>
 <dialog id="internet">

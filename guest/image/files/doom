@@ -1,2 +1,6 @@
 #!/bin/sh
-exec doom-engine -iwad /usr/share/games/doom/freedoom1.wad "$@"
+# Usage: doom [2]. Each game keeps its own settings and saves.
+n=1
+[ "$1" = 2 ] && n=2 && shift
+mkdir -p "$HOME/.doom/$n" && cd "$HOME/.doom/$n"
+exec doom-engine -iwad /usr/share/games/doom/freedoom$n.wad "$@"

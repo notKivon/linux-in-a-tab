@@ -1,0 +1,27 @@
+/* XPM */
+static char *doom[] = {
+"16 16 7 1",
+"  c None",
+"K c #000000",
+"W c #FFFFFF",
+"L c #C0C0C0",
+"R c #FF0000",
+"r c #800000",
+"Y c #FFFF00",
+" K            K ",
+"KLK          KLK",
+"KLLK KKKKKK KLLK",
+"KWLLKRRRRRRKLLWK",
+" KWLRRRRRRRRLWK ",
+"  KRRRRRRRRRRK  ",
+"  KKKRRRRRRKKK  ",
+" KRYYKKRRKKYYRK ",
+" KRYKYYRRYYKYRK ",
+" KRRYYRRRRYYRRK ",
+" KrRRRRKKRRRRrK ",
+"  KrRRRRRRRRrK  ",
+"  KrKWKKKKWKrK  ",
+"   KrKWKKWKrK   ",
+"    KrrrrrrK    ",
+"     KKKKKK     "
+};

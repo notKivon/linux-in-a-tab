@@ -1,4 +1,5 @@
 // The page around the emulator: screen, keyboard, mouse and menu.
+import { setUpGames } from './games.js';
 import { setUpTouch } from './touch.js';
 
 const $ = (id) => document.getElementById(id);
@@ -15,7 +16,7 @@ function tell(text) {
   fading = setTimeout(() => show(''), 6000);
 }
 
-const whileRunning = ['add', 'backup', 'restore', 'restart'].map($);
+const whileRunning = ['play', 'add', 'backup', 'restore', 'restart'].map($);
 for (const item of whileRunning) item.disabled = true;
 
 function stop(text, button) {
@@ -52,8 +53,6 @@ const handlers = {
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   },
-  // Which window is active, if a program in Linux reports it.
-  window() {},
   unsaved({ reason }) {
     warning = reason === 'failed'
       ? 'Saving failed. Changes won’t be saved.'
@@ -230,6 +229,7 @@ canvas.addEventListener('wheel', (event) => {
   scrolled -= steps * 40;
 }, { passive: false });
 linux.zoomTo = setUpTouch({ canvas, point, button, wheel, press, type, KEYS });
+handlers.window = setUpGames({ canvas, send, press, button, wheel, zoomTo: linux.zoomTo, tell, KEYS });
 
 // Files dropped on the page go to the home folder.
 function addFiles(list) {
@@ -318,7 +318,9 @@ function setPasscode(passcode) {
 }
 $('full').hidden = !document.fullscreenEnabled;
 $('full').onclick = async () => {
-  await $('screen').requestFullscreen();
+  // The buttons for games are outside the screen.
+  const playing = document.body.classList.contains('playing');
+  await (playing ? document.documentElement : $('screen')).requestFullscreen();
   navigator.keyboard?.lock?.().catch(() => {}); // Sends Escape to Linux too.
   canvas.focus();
 };

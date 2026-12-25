@@ -1,3 +1,13 @@
-Mines.icon: bomb
+2048.icon: 2048
+Brogue.icon: brogue
+Chess.icon: chess
+Doom.icon: doom
+Gameboy.icon: gameboy
+Mines.icon: mines
+Snake.icon: snake
+Solitaire.icon: solitaire
+Tetris.icon: tetris
+nethack.icon: nethack
+XEyes.icon: xeyes
 XCalc.icon: app
 XClock.icon: pref
