@@ -8,7 +8,7 @@ box=$(docker create --platform linux/riscv64 linux-emu-desktop)
 trap 'docker rm -f "$box" >/dev/null' EXIT
 docker export "$box" | docker run --rm -i -v "$PWD/../../build":/out linux-emu-builder bash -euc "
 mkdir /root/fs && tar xp -C /root/fs && cd /root/fs
-rm -f .dockerenv && rm -rf usr/share/man usr/share/doc
+rm -f .dockerenv; cp etc/resolv.conf.default etc/resolv.conf && rm -rf usr/share/man usr/share/doc
 printf linux > etc/hostname; printf '127.0.0.1 localhost linux\n' > etc/hosts
 du -sm . | cut -f1
 rm -f /root/disk.img

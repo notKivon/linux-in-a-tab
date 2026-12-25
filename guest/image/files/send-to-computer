@@ -1,0 +1,3 @@
+#!/bin/sh
+# Appears in the Scripts menu of the file manager.
+exec download "$@"

@@ -1,5 +1,6 @@
 prog "Terminal" xterm xterm
 prog "Files" folder xfe
+prog "Web browser" web dillo
 prog "Text editor" file xfw
 prog "Calculator" app xcalc
 prog "Clock" pref xclock

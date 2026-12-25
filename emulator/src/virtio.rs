@@ -1,7 +1,8 @@
-//! Virtio devices over MMIO: a disk, a keyboard and a mouse.
+//! Virtio devices over MMIO: a disk, a keyboard and a mouse. `media.rs` has more.
 
 use crate::cpu::{Cpu, RAM_BASE};
 use crate::disk::Disk;
+use crate::state::State;
 use std::collections::VecDeque;
 
 const MAX_QUEUE: u32 = 256;
@@ -16,10 +17,32 @@ struct Ring {
     seen: u16,
 }
 
-struct Segment {
-    at: usize,
-    len: usize,
-    writable: bool,
+/// One piece of a request, already checked to be inside RAM.
+#[derive(Default)]
+pub struct Segment {
+    pub at: usize,
+    pub len: usize,
+    pub writable: bool,
+}
+
+type Request = (u16, Vec<Segment>);
+
+pub fn request_state(s: &mut State, request: &mut Request) {
+    s.u16(&mut request.0);
+    let mut segments: VecDeque<Segment> = core::mem::take(&mut request.1).into();
+    s.queue(&mut segments, |s, segment| {
+        s.usize(&mut segment.at);
+        s.usize(&mut segment.len);
+        s.bool(&mut segment.writable);
+    });
+    request.1 = segments.into();
+}
+
+/// Reads a device's configuration, which starts at 0x100.
+pub fn config_bytes(config: &[u8], at: u64, size: usize) -> Option<u64> {
+    let at = at.checked_sub(0x100)? as usize;
+    let byte = |i: usize| config.get(at + i).copied().unwrap_or(0) as u64;
+    Some((0..size).rev().fold(0, |v, i| v << 8 | byte(i)))
 }
 
 /// The registers and rings that every virtio device has.
@@ -29,9 +52,10 @@ pub struct Transport {
     feature_page: u32,
     status: u32,
     selected: usize,
-    rings: [Ring; 2],
+    queues: usize,
+    rings: [Ring; 4],
     pub interrupt: u32,
-    notified: bool,
+    pub notified: bool,
 }
 
 fn get(ram: &[u8], pa: u64, size: usize) -> Option<u64> {
@@ -49,41 +73,42 @@ fn put(ram: &mut [u8], pa: u64, size: usize, v: u64) {
 }
 
 impl Transport {
-    fn new(device_id: u32, features: u64) -> Self {
+    pub fn new(device_id: u32, queues: usize, features: u64) -> Self {
         Transport {
             device_id,
             features: features | 1 << 32,
             feature_page: 0,
             status: 0,
             selected: 0,
-            rings: [Ring::default(); 2],
+            queues,
+            rings: [Ring::default(); 4],
             interrupt: 0,
             notified: false,
         }
     }
 
-    fn load(&self, at: u64) -> u32 {
+    pub fn load(&self, at: u64) -> u32 {
         match at {
             0x000 => 0x7472_6976,
             0x004 => 2,
             0x008 => self.device_id,
             0x00c => 0x554d_4551,
             0x010 if self.feature_page < 2 => (self.features >> (32 * self.feature_page)) as u32,
-            0x034 => MAX_QUEUE,
-            0x044 => self.rings[self.selected].ready as u32,
+            0x034 if self.selected < self.queues => MAX_QUEUE,
+            0x044 => self.rings[self.selected.min(3)].ready as u32,
             0x060 => self.interrupt,
             0x070 => self.status,
             _ => 0,
         }
     }
 
-    fn store(&mut self, at: u64, v: u32) {
+    pub fn store(&mut self, at: u64, v: u32) {
         let low = |old: u64| old & !0xffff_ffff | v as u64;
         let high = |old: u64| old & 0xffff_ffff | (v as u64) << 32;
-        let ring = &mut self.rings[self.selected];
+        let ring = &mut self.rings[self.selected.min(3)];
         match at {
             0x014 => self.feature_page = v,
-            0x030 => self.selected = (v as usize).min(1),
+            0x030 => self.selected = v as usize,
             0x038 => ring.size = v.min(MAX_QUEUE),
             0x044 => {
                 ring.ready = v != 0;
@@ -94,7 +119,7 @@ impl Transport {
             0x070 => {
                 self.status = v;
                 if v == 0 {
-                    self.rings = [Ring::default(); 2];
+                    self.rings = [Ring::default(); 4];
                     self.interrupt = 0;
                     self.notified = false;
                 }
@@ -110,7 +135,7 @@ impl Transport {
     }
 
     /// Takes the next request the driver has queued.
-    fn next(&mut self, ram: &[u8], queue: usize) -> Option<(u16, Vec<Segment>)> {
+    pub fn next(&mut self, ram: &[u8], queue: usize) -> Option<Request> {
         let ring = &mut self.rings[queue];
         if !ring.ready || ring.size == 0 {
             return None;
@@ -140,21 +165,45 @@ impl Transport {
         Some((head, segments))
     }
 
-    fn finish(&mut self, ram: &mut [u8], queue: usize, head: u16, written: usize) {
+    pub fn finish(
+        &mut self, ram: &mut [u8], cpu: &mut Cpu, queue: usize, head: u16, written: usize,
+    ) {
         let ring = self.rings[queue];
         let used = get(ram, ring.device + 2, 2).unwrap_or(0) as u16;
         let at = ring.device + 4 + (used as u64 % ring.size as u64) * 8;
         put(ram, at, 4, head as u64);
         put(ram, at + 4, 4, written as u64);
         put(ram, ring.device + 2, 2, used.wrapping_add(1) as u64);
+        for (pa, len) in [(at, 8), (ring.device + 2, 2)] {
+            let start = pa.wrapping_sub(RAM_BASE) as usize;
+            if start < ram.len() - 8 {
+                cpu.ram_written(start, len);
+            }
+        }
         self.interrupt |= 1;
+    }
+
+    pub fn state(&mut self, s: &mut State) {
+        s.u32(&mut self.feature_page);
+        s.u32(&mut self.status);
+        s.usize(&mut self.selected);
+        for ring in &mut self.rings {
+            s.u32(&mut ring.size);
+            s.bool(&mut ring.ready);
+            s.u64(&mut ring.desc);
+            s.u64(&mut ring.driver);
+            s.u64(&mut ring.device);
+            s.u16(&mut ring.seen);
+        }
+        s.u32(&mut self.interrupt);
+        s.bool(&mut self.notified);
     }
 }
 
 pub struct Block {
     pub queue: Transport,
     capacity: u64,
-    waiting: VecDeque<(u16, Vec<Segment>)>,
+    waiting: VecDeque<Request>,
     /// Set when the host delivers data that a request was waiting for.
     pub retry: bool,
 }
@@ -163,7 +212,7 @@ impl Block {
     pub fn new(size: usize) -> Self {
         // Offer the flush command, so file systems can order their writes.
         Block {
-            queue: Transport::new(2, 1 << 9),
+            queue: Transport::new(2, 1, 1 << 9),
             capacity: size as u64 / 512,
             waiting: VecDeque::new(),
             retry: false,
@@ -171,14 +220,8 @@ impl Block {
     }
 
     pub fn load(&self, at: u64, size: usize) -> u64 {
-        if at >= 0x100 {
-            let bytes = self.capacity.to_le_bytes();
-            let at = at as usize - 0x100;
-            return (0..size).rev().fold(0, |v, i| {
-                v << 8 | bytes.get(at + i).copied().unwrap_or(0) as u64
-            });
-        }
-        self.queue.load(at) as u64
+        config_bytes(&self.capacity.to_le_bytes(), at, size)
+            .unwrap_or_else(|| self.queue.load(at) as u64)
     }
 
     pub fn store(&mut self, at: u64, v: u32) {
@@ -203,7 +246,7 @@ impl Block {
         for _ in 0..self.waiting.len() {
             if let Some((head, segments)) = self.waiting.pop_front() {
                 match Self::perform(ram, cpu, disk, &segments) {
-                    Some(written) => self.queue.finish(ram, 0, head, written),
+                    Some(written) => self.queue.finish(ram, cpu, 0, head, written),
                     None => self.waiting.push_back((head, segments)),
                 }
             }
@@ -246,7 +289,15 @@ impl Block {
             _ => status = 2,
         }
         ram[last.at] = status;
+        cpu.ram_written(last.at, 1);
         Some(written)
+    }
+
+    pub fn state(&mut self, s: &mut State) {
+        self.queue.state(s);
+        s.queue(&mut self.waiting, request_state);
+        // Requests may be waiting for data that has to be asked for again.
+        self.retry = true;
     }
 }
 
@@ -282,7 +333,7 @@ impl Input {
 
     fn new(is_mouse: bool) -> Self {
         Input {
-            events: Transport::new(18, 0),
+            events: Transport::new(18, 2, 0),
             is_mouse,
             select: 0,
             subselect: 0,
@@ -348,6 +399,18 @@ impl Input {
         }
     }
 
+    pub fn state(&mut self, s: &mut State) {
+        self.events.state(s);
+        s.u8(&mut self.select);
+        s.u8(&mut self.subselect);
+        s.queue(&mut self.pending, |s, event| {
+            s.u16(&mut event.0);
+            s.u16(&mut event.1);
+            s.u32(&mut event.2);
+        });
+        s.u64(&mut self.next_at);
+    }
+
     fn push(&mut self, events: &[(u16, u16, u32)]) {
         // Drop input rather than queue it for ever if nothing is listening.
         if self.pending.len() < 200_000 {
@@ -377,7 +440,7 @@ impl Input {
             self.events.notified = false;
             // Queue 1 carries keyboard lights, which we accept and ignore.
             while let Some((head, _)) = self.events.next(ram, 1) {
-                self.events.finish(ram, 1, head, 0);
+                self.events.finish(ram, cpu, 1, head, 0);
             }
         }
         while let Some(&(kind, code, value)) = self.pending.front() {
@@ -391,7 +454,7 @@ impl Input {
                 ram[s.at..s.at + 8].copy_from_slice(&event.to_le_bytes());
                 cpu.ram_written(s.at, 8);
             }
-            self.events.finish(ram, 0, head, 8);
+            self.events.finish(ram, cpu, 0, head, 8);
             if kind == EV_SYN {
                 self.next_at = cpu.now() + INPUT_GAP;
             }

@@ -1,6 +1,6 @@
 // Splits build/disk.img into compressed chunks in web/disk/<image id>, skipping
 // empty ones. Each image gets its own folder, so caches can't mix two of them.
-// Usage: node guest/pack.mjs [chunks needed at boot, comma-separated]
+// Usage: node guest/pack.mjs. Then run tools/record-chunks.mjs.
 import { createHash } from 'node:crypto';
 import { open, mkdir, rename, rm, writeFile, readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
@@ -11,10 +11,6 @@ const root = new URL('..', import.meta.url).pathname;
 const zip = promisify(gzip);
 const file = await open(`${root}build/disk.img`);
 const { size } = await file.stat();
-const old = await readFile(`${root}guest/boot-chunks.json`, 'utf8').then(JSON.parse).catch(() => []);
-const boot = process.argv[2] ? process.argv[2].split(',').map(Number) : old;
-await writeFile(`${root}guest/boot-chunks.json`, JSON.stringify(boot));
-
 await rm(`${root}web/disk`, { recursive: true, force: true });
 await mkdir(`${root}web/disk/new`, { recursive: true });
 const chunks = [], hashes = [];
@@ -37,6 +33,9 @@ chunks.sort((a, b) => a - b);
 // Identifies this image, so that changes saved for another one are discarded.
 const id = createHash('sha256').update(JSON.stringify(Object.entries(hashes))).digest('hex').slice(0, 16);
 await rename(`${root}web/disk/new`, `${root}web/disk/${id}`);
+// Lists from an earlier image are mostly right, and only used until replaced.
+const { boot, programs } = JSON.parse(await readFile(`${root}guest/chunks.json`, 'utf8'));
+const keep = (list) => list.filter((index) => hashes[index]);
 await writeFile(`${root}web/disk/manifest.json`,
-  JSON.stringify({ id, size, chunks, boot: boot.filter((c) => chunks.includes(c)) }));
+  JSON.stringify({ id, size, chunks, boot: keep(boot), programs: programs.map(keep) }));
 console.log(`${chunks.length} chunks, ${(total / 1e6).toFixed(0)} MB, image ${id}`);

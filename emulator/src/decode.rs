@@ -5,6 +5,8 @@
 pub enum Op {
     /// Not decoded yet.
     Undecoded,
+    /// Translated code starts here. See `jit.rs`.
+    Jit,
     /// Sits after the last slot of a page, so running off the end is noticed.
     PageEnd,
     Illegal,

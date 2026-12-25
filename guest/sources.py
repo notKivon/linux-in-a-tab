@@ -39,6 +39,8 @@ database = subprocess.run(
 origins = collections.defaultdict(set)
 for record in database.strip().split("\n\n"):
     field = dict(l.split(":", 1) for l in reversed(record.split("\n")) if l[1:2] == ":")
+    if field["o"] == "no-gl":
+        continue  # made here, by guest/image/files/no-gl.sh
     origins[field["o"], field["V"], field["c"]].add(field["L"])
 
 

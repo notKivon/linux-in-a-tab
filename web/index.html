@@ -33,7 +33,7 @@ main {
   position: relative; aspect-ratio: 4 / 3; background: #000; border-radius: 4px; overflow: hidden;
   box-shadow: 0 0 0 2px var(--shade), 0 0 0 4px var(--edge);
 }
-canvas { display: block; width: 100%; height: 100%; cursor: none; touch-action: none; outline: none; }
+canvas { display: block; width: 100%; height: 100%; cursor: none; touch-action: none; outline: none; transform-origin: 0 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #message {
   position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
   padding: 16px; background: #000; color: #d0d0d0; text-align: center;
@@ -49,34 +49,99 @@ button {
   flex: none; padding: 5px 12px; border: 0; border-radius: 3px; font: inherit; color: var(--ink); cursor: pointer;
   background: var(--case); box-shadow: inset 1px 1px 0 var(--edge), inset -1px -1px 0 var(--shade), 0 0 0 1px var(--shade);
 }
-footer a { color: inherit; }
+#menu {
+  inset: auto; margin: 0; padding: 4px; border: 0; border-radius: 3px; position-anchor: --menu;
+  position-area: top span-left; position-try-fallbacks: none; color: var(--ink); background: var(--case);
+  box-shadow: inset 1px 1px 0 var(--edge), inset -1px -1px 0 var(--shade), 0 0 0 1px var(--shade), 0 6px 16px #0006;
+}
+#menu button, #menu a {
+  display: block; width: 100%; padding: 7px 14px; border-radius: 2px; box-shadow: none;
+  color: inherit; text-align: left; text-decoration: none; background: none;
+}
+#menu :is(button, a):is(:hover, :focus-visible) { background: #0002; outline: none; }
+#menu button:disabled { opacity: 0.45; background: none; }
+#menu hr { margin: 4px 0; border: 0; border-top: 1px solid var(--shade); }
+[popovertarget] { anchor-name: --menu; }
+@supports not (position-area: top) { #menu { right: 16px; bottom: 60px; } }
+#drop {
+  position: absolute; inset: 0; display: grid; place-content: center; pointer-events: none;
+  color: #fff; background: #000a;
+}
+#typing { position: fixed; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; }
+#keys { display: none; }
+@media (any-pointer: coarse) { #keys { display: block; } }
+#keybar { display: flex; gap: 6px; padding-top: 10px; }
+#keybar button { flex: 1; padding: 8px 0; }
+button[aria-pressed="true"] { background: var(--shade); }
 button:active { box-shadow: inset 1px 1px 0 var(--shade), 0 0 0 1px var(--shade); }
 button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #screen:fullscreen { display: grid; place-items: center; border-radius: 0; aspect-ratio: auto; }
 #screen:fullscreen canvas { width: min(100vw, 100vh * 4 / 3); height: min(100vh, 100vw * 3 / 4); }
 dialog { max-width: 40ch; border: 0; border-radius: 8px; padding: 20px; background: var(--case); color: var(--ink); }
 dialog::backdrop { background: #0008; }
-dialog p { margin: 0 0 16px; }
-dialog form { display: flex; justify-content: flex-end; gap: 10px; }
+dialog p, dialog label { display: block; margin: 0 0 16px; }
+dialog input { display: block; width: 100%; margin-top: 6px; padding: 6px 8px; font: inherit; font-size: 16px; }
+dialog form div { display: flex; justify-content: flex-end; gap: 10px; }
+body.typing { place-items: start center; }
+@media (max-width: 600px) { body { padding: 6px; } main { --fit: 100vw - 12px; padding: 8px 8px 0; } }
 </style>
 </head>
 <body>
 <main>
   <div id="screen">
     <canvas id="canvas" width="1024" height="768" tabindex="0" aria-label="Linux desktop"></canvas>
-    <div id="message"><p id="text">Alpine Linux in your browser. Downloads about 27&nbsp;MB.</p><button id="again">Start</button></div>
+    <div id="drop" hidden>Drop files into your home folder</div>
+    <div id="message"><p id="text">Alpine Linux in your browser. 47&nbsp;MB&nbsp;download.</p><button id="again">Start</button></div>
+  </div>
+  <div id="keybar" hidden>
+    <button data-key="Escape">Esc</button>
+    <button data-key="Tab">Tab</button>
+    <button data-hold="ControlLeft" aria-pressed="false">Ctrl</button>
+    <button data-hold="AltLeft" aria-pressed="false">Alt</button>
+    <button data-key="ArrowLeft" aria-label="Left">←</button>
+    <button data-key="ArrowUp" aria-label="Up">↑</button>
+    <button data-key="ArrowDown" aria-label="Down">↓</button>
+    <button data-key="ArrowRight" aria-label="Right">→</button>
   </div>
   <footer>
     <span id="light"></span>
     <span id="status" role="status"></span>
-    <a href="https://github.com/notKivon/linux-in-a-tab">Source</a>
-    <button id="erase">Erase disk</button>
+    <button id="keys" aria-pressed="false">Keyboard</button>
+    <button popovertarget="menu">Menu</button>
     <button id="full">Full screen</button>
   </footer>
 </main>
-<dialog id="confirm">
-  <p>Erase all files and settings on this disk?</p>
-  <form method="dialog"><button value="">Cancel</button><button value="erase">Erase</button></form>
+<textarea id="typing" aria-label="Type into Linux" tabindex="-1" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"></textarea>
+<div id="menu" popover>
+  <button id="add">Add files…</button>
+  <button id="network">Network…</button>
+  <button id="mute">Mute</button>
+  <hr>
+  <button id="backup">Back up disk</button>
+  <button id="restore">Restore backup…</button>
+  <button id="restart">Restart</button>
+  <button id="erase">Erase disk…</button>
+  <hr>
+  <a href="https://github.com/notKivon/linux-in-a-tab">Source code</a>
+</div>
+<dialog id="confirm-erase">
+  <form method="dialog">
+    <p>Erase all files and settings on this disk?</p>
+    <div><button value="">Cancel</button><button value="yes">Erase</button></div>
+  </form>
+</dialog>
+<dialog id="confirm-restore">
+  <form method="dialog">
+    <p>Replace this disk with the backup?</p>
+    <div><button value="">Cancel</button><button value="yes">Replace</button></div>
+  </form>
+</dialog>
+<dialog id="internet">
+  <form method="dialog">
+    <label>Alpine packages work without a passcode. For other sites, ask this site’s owner for one.
+      <input id="passcode" type="password" autocomplete="off" aria-label="Passcode"></label>
+    <div><button value="" type="button" onclick="this.closest('dialog').close('')">Cancel</button><button value="yes">Save</button></div>
+  </form>
 </dialog>
 <script type="module" src="page.js"></script>
 </body>
