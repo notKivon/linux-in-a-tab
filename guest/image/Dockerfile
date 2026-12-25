@@ -59,9 +59,11 @@ COPY files/resolv.conf /etc/resolv.conf.default
 RUN ln -s bridge /usr/bin/download && chmod +x /root/.config/xfe/scripts/* \
  && sed -i 's|^#\?start_page=.*||; s|^#\?home=.*||' /etc/dillo/dillorc \
  && printf 'start_page="file:/usr/share/start.html"\nhome="file:/usr/share/start.html"\n' >> /etc/dillo/dillorc
+# The relay fetches packages itself, over HTTPS (worker/relay.js).
 RUN chmod +x /etc/rc.boot /usr/bin/desktop /etc/X11/session /usr/bin/doom \
  && echo 'Theme="win95/default.theme"' > /etc/icewm/theme \
  && echo "/dev/vda / ext4 defaults 0 1" > /etc/fstab \
+ && sed -i s/https:/http:/ /etc/apk/repositories \
  && : > /etc/motd && passwd -d root
 # The font cache is only valid if the folders keep the exact times it recorded,
 # and image layers store whole seconds.

@@ -62,13 +62,17 @@ static void shuffle(int *at) {
     }
 }
 
+static void keep_best(void) {
+    if (score > best) best = score, record = 1, save_score("tetris", best);
+}
+
 static void enter(int kind) {
     piece = (struct piece){kind, 0, (W - kinds[kind].box) / 2, kind == 0 ? 0 : HIDDEN - 2};
     lock_at = 0;
     fall_at = now_ms() + fall_ms();
     if (!fits(piece)) {
         state = 2;
-        if (score > best) best = score, record = 1, save_score("tetris", best);
+        keep_best();
     }
 }
 
@@ -81,6 +85,7 @@ static void next(void) {
 }
 
 static void reset(void) {
+    keep_best();
     memset(board, 0, sizeof board);
     shuffle(bag), shuffle(bag + 7);
     dealt = 0, hold = -1, state = score = lines = record = going = soft = 0;
@@ -202,7 +207,7 @@ static void key(KeySym k, int repeat) {
     switch (k) {
     case XK_Left: case XK_a: case XK_j: going = -1; break;
     case XK_Right: case XK_d: case XK_l: going = 1; break;
-    case XK_Down: case XK_s: soft = 1, fall_at = 0; break;
+    case XK_Down: case XK_s: soft = 1, fall_at = now_ms(); break;
     case XK_Up: case XK_x: case XK_w: case XK_k: rotate(1); break;
     case XK_z: rotate(3); break;
     case XK_space: drop(); break;
@@ -323,6 +328,7 @@ int main(void) {
     game.key = key, game.key_up = key_up, game.tick = tick;
     open_window();
     best = load_score("tetris");
+    atexit(keep_best);
     reset();
     plan();
     run();

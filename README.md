@@ -74,7 +74,7 @@ The disk is split into 256 KB pieces that are downloaded as Linux reads them. `t
 
 Changes to the disk and memory are saved to IndexedDB as often as twice a second, less when a lot is changing.
 
-The page ends each TCP connection and passes its contents to the relay over a WebSocket. HTTPS stays encrypted between Linux and the site.
+The page ends each TCP connection and passes its contents to the relay over a WebSocket. HTTPS stays encrypted between Linux and the site. Alpine packages come over HTTP, so that the relay can check that nothing else is being fetched. `apk` checks their signatures.
 
 ## Limits
 

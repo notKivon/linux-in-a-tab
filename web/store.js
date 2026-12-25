@@ -81,10 +81,18 @@ export class Store {
   // Starts again with only these blocks changed.
   async replace(blocks) {
     const write = this.db.transaction(STORES, 'readwrite');
-    for (const name of STORES) write.objectStore(name).clear();
-    write.objectStore('about').put(this.image, 'image');
-    for (const [index, data] of blocks) write.objectStore('blocks').put(data, index);
-    await finished(write);
+    const end = finished(write);
+    try {
+      for (const name of STORES) write.objectStore(name).clear();
+      write.objectStore('about').put(this.image, 'image');
+      for (const [index, data] of blocks) write.objectStore('blocks').put(data, index);
+    } catch (error) {
+      // Without this, what came before the error would still be carried out.
+      write.abort();
+      await end.catch(() => {});
+      throw error;
+    }
+    await end;
   }
 
   // A backup is a line of JSON, then the blocks it lists, all compressed.
@@ -96,7 +104,8 @@ export class Store {
       .pipeThrough(new CompressionStream('gzip'))).blob();
   }
 
-  async restore(file) {
+  // `size` is how many blocks the disk has.
+  async restore(file, size) {
     const data = new Uint8Array(await new Response(
       file.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
     const end = data.indexOf(10);
@@ -105,6 +114,8 @@ export class Store {
       throw Object.assign(new Error('different image'), { reason: 'version' });
     }
     if (data.length !== end + 1 + blocks.length * BLOCK) throw new Error('wrong length');
+    const valid = blocks.every((index) => Number.isInteger(index) && index >= 0 && index < size);
+    if (!valid || new Set(blocks).size !== blocks.length) throw new Error('wrong blocks');
     await this.replace(blocks.map((index, i) => {
       const at = end + 1 + i * BLOCK;
       return [index, data.slice(at, at + BLOCK)];

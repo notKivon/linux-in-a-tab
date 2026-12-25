@@ -49,7 +49,7 @@ const MENU = {
   Solitaire: 'solitaire', Tetris: 'tetris',
 };
 
-export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, KEYS }) {
+export function setUpGames({ canvas, send, press, button, setButtons, wheel, zoomTo, tell, KEYS }) {
   const screen = $('screen');
   let game = null, area = null, last = '', heard = 0;
   let zoomed = true; // Phones can switch back to the whole desktop.
@@ -64,6 +64,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
 
   // On-screen buttons
 
+  let controls = []; // for each, a function that lets go of it
   const pad = document.createElement('div');
   pad.id = 'pad';
   pad.hidden = true;
@@ -90,6 +91,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
       if (keys[0] === 'wheel') return now && wheel(1);
       for (const key of now ? keys : [...keys].reverse()) press(KEYS[key], now);
     };
+    controls.push(() => set(false));
     element.addEventListener('pointerdown', (event) => {
       event.preventDefault();
       element.setPointerCapture(event.pointerId);
@@ -109,6 +111,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
       for (const key of now) if (!held.includes(key)) press(KEYS[key], true);
       held = now;
     };
+    controls.push(() => set([]));
     const follow = (event) => {
       const box = stick.getBoundingClientRect();
       const x = (event.clientX - box.left) / box.width * 2 - 1, y = (event.clientY - box.top) / box.height * 2 - 1;
@@ -134,6 +137,9 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
   }
 
   function makePad({ stick, corners, actions = [], extras = [] }) {
+    // Controls that are taken away don't hear the finger lift.
+    for (const letGo of controls) letGo();
+    controls = [];
     pad.replaceChildren();
     const row = make('extras', pad);
     for (const extra of extras) makeButton(row, extra);
@@ -208,14 +214,15 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
   const mouse = {
     pointerdown(event) {
       if (!captured()) return capture();
-      button([0, 2, 1][event.button] ?? 0, true);
+      setButtons(event.buttons, true);
     },
     pointermove(event) {
       if (captured()) turn(event.movementX, event.movementY);
+      setButtons(event.buttons);
     },
-    pointerup(event) {
-      if (captured()) button([0, 2, 1][event.button] ?? 0, false);
-    },
+    // The button may have gone down before Doom opened or captured the mouse.
+    pointerup(event) { setButtons(event.buttons); },
+    pointercancel() { setButtons(0); },
   };
   const finger = {
     pointerdown(event) {
@@ -240,9 +247,17 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
     },
     pointercancel(event) { if (touch?.id === event.pointerId) touch = null; },
   };
+  // A finger belongs to whatever it first touched, until it lifts.
+  const fingers = new Set();
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
     screen.addEventListener(type, (event) => {
-      if (!plays() || event.target !== canvas) return;
+      if (event.pointerType === 'touch' && type !== 'pointerdown') {
+        if (!fingers.has(event.pointerId)) return;
+        if (type !== 'pointermove') fingers.delete(event.pointerId);
+      } else {
+        if (!plays() || event.target !== canvas) return;
+        if (event.pointerType === 'touch') fingers.add(event.pointerId);
+      }
       event.stopPropagation();
       event.preventDefault();
       (event.pointerType === 'touch' ? finger : mouse)[type]?.(event);
@@ -252,7 +267,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
   let letting = false;
   document.addEventListener('pointerlockchange', () => {
     if (captured() || letting || !plays()) return letting = false;
-    for (const index of [0, 1, 2]) button(index, false);
+    setButtons(0);
     press(KEYS.Escape, true);
     press(KEYS.Escape, false);
     tell('Click to use the mouse.');
@@ -278,9 +293,11 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
         if (GAMES[next].captures && !phone.matches) tell('Click to use the mouse.');
       }
     }
-    arrange();
+    // Without a game, this would undo the visitor's own zooming.
+    if (before || next) arrange();
   }
 
+  document.addEventListener('visibilitychange', () => { heard = performance.now(); });
   setInterval(() => {
     // The reports stop when Linux does.
     if (game && !document.hidden && performance.now() - heard > 15000) change(last = '');

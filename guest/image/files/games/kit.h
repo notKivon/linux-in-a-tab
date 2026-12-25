@@ -168,7 +168,7 @@ static void open_window(void) {
     class[0] -= class[0] >= 'a' && class[0] <= 'z' ? 32 : 0;
     XSetClassHint(dpy, win, &(XClassHint){(char *)game.name, class});
     XSelectInput(dpy, win, ExposureMask | ButtonPressMask | ButtonReleaseMask | Button1MotionMask |
-                               KeyPressMask | KeyReleaseMask);
+                               KeyPressMask | KeyReleaseMask | FocusChangeMask);
     XkbSetDetectableAutoRepeat(dpy, 1, 0);
     gc = XCreateGC(dpy, win, 0, 0);
     XSetGraphicsExposures(dpy, gc, 0);
@@ -189,8 +189,8 @@ static void handle(XEvent *e, Atom gone) {
         if (game.release && e->xbutton.button == 1) game.release(e->xbutton.x, e->xbutton.y);
         break;
     case MotionNotify:
-        /* Only the latest position matters. */
-        while (XCheckTypedWindowEvent(dpy, win, MotionNotify, e)) {}
+        /* Only the latest position matters, up to the next click or key. */
+        for (XEvent after; XPending(dpy) && (XPeekEvent(dpy, &after), after.type == MotionNotify);) XNextEvent(dpy, e);
         if (game.motion) game.motion(e->xmotion.x, e->xmotion.y);
         break;
     case KeyPress:
@@ -200,6 +200,13 @@ static void handle(XEvent *e, Atom gone) {
     case KeyRelease:
         held[code] = 0;
         if (game.key_up) game.key_up(XkbKeycodeToKeysym(dpy, code, 0, 0));
+        break;
+    case FocusOut:
+        /* Whatever is held will be let go somewhere else. */
+        for (code = 0; code < 256; code++) {
+            if (held[code] && game.key_up) game.key_up(XkbKeycodeToKeysym(dpy, code, 0, 0));
+            held[code] = 0;
+        }
         break;
     case ClientMessage:
         if ((Atom)e->xclient.data.l[0] == gone) XCloseDisplay(dpy), exit(0);

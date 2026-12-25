@@ -10,6 +10,7 @@ registerProcessor('speaker', class extends AudioWorkletProcessor {
     this.held = 0; // frames in the queue
     this.at = 0; // position in its first part
     this.playing = false;
+    this.waited = 0; // how long the first of the queue has been held back
     this.rate = sampleRate;
     this.port.onmessage = ({ data: { port } }) => {
       port.onmessage = ({ data: { rate, samples } }) => {
@@ -29,8 +30,13 @@ registerProcessor('speaker', class extends AudioWorkletProcessor {
   }
 
   process(_, [[left, right = left]]) {
-    if (!this.playing && this.held < START * this.rate) return true;
+    if (!this.playing) {
+      this.waited = this.held ? this.waited + left.length : 0;
+      // A short sound never fills the queue, so it has only to wait a little.
+      if (this.held < START * this.rate && this.waited < START * sampleRate) return true;
+    }
     this.playing = true;
+    this.waited = 0;
     const step = this.rate / sampleRate;
     for (let i = 0; i < left.length; i++) {
       const part = this.queue[0];

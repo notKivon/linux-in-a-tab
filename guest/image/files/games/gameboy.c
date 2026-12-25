@@ -7,6 +7,7 @@
 #include <X11/extensions/XShm.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <setjmp.h>
 #include <stdint.h>
 #include <sys/ioctl.h>
 #include <sys/shm.h>
@@ -40,7 +41,9 @@ static uint8_t read_cart(struct gb_s *g, const uint_fast32_t at) { return at < s
 static void write_cart(struct gb_s *g, const uint_fast32_t at, const uint8_t v) {
     if (at < sizeof cart && cart[at] != v) cart[at] = v, unsaved = 1;
 }
-static void failed(struct gb_s *g, const enum gb_error_e error, const uint16_t at) {}
+/* The emulator can't carry on after this, so it must not return. */
+static jmp_buf broken;
+static void failed(struct gb_s *g, const enum gb_error_e error, const uint16_t at) { longjmp(broken, 1); }
 
 static void draw_line(struct gb_s *g, const uint8_t *line, const uint_fast8_t y) {
     static const uint32_t shades[4] = {0xe0f0c8, 0x90b870, 0x406850, 0x102028};
@@ -76,6 +79,12 @@ static const char *base(const char *path) {
     return slash ? slash + 1 : path;
 }
 
+/* The length of a name without its ending. */
+static int stem(const char *name) {
+    const char *dot = strrchr(name, '.');
+    return dot ? dot - name : (int)strlen(name);
+}
+
 static int in_order(const void *a, const void *b) { return strcasecmp(base(a), base(b)); }
 
 static void list(void) {
@@ -109,7 +118,8 @@ static void start(const char *path) {
         fclose(f);
     }
     enum gb_init_error_e error = GB_INIT_INVALID_CHECKSUM;
-    if (rom_size >= 0x8000) error = gb_init(&gb, read_rom, read_cart, write_cart, failed, 0);
+    /* The emulator trusts these two sizes in the header. */
+    if (rom_size >= 0x8000 && rom[0x148] <= 8 && rom[0x149] <= 5) error = gb_init(&gb, read_rom, read_cart, write_cart, failed, 0);
     if (error || rom[0x143] == 0xc0) {
         strcpy(problem, error ? "This file won't run" : "Needs a Game Boy Color");
         redraw();
@@ -123,7 +133,7 @@ static void start(const char *path) {
     problem[0] = 0, unsaved = 0, playing = 1, frame = 0;
     began = due = now_ms();
     char title[300];
-    snprintf(title, sizeof title, "%.*s", (int)(strlen(base(path)) - strlen(strrchr(base(path), '.'))), base(path));
+    snprintf(title, sizeof title, "%.*s", stem(base(path)), base(path));
     XStoreName(dpy, win, title);
     XDefineCursor(dpy, win, no_cursor);
     open_sound();
@@ -141,6 +151,11 @@ static void stop(void) {
 
 static void tick(void) {
     if (!playing) return;
+    if (setjmp(broken)) {
+        stop();
+        strcpy(problem, "This game stopped working");
+        return;
+    }
     long long now = now_ms();
     /* A frame lasts 70224 of the 4194304 clock ticks in a second. */
     long long next = began + (frame + 1) * 70224000 / 4194304;
@@ -225,7 +240,7 @@ static void draw(void) {
     for (int i = 0; i < SHOWN && i + scroll < count; i++) {
         const char *name = base(games[i + scroll]);
         char s[36];
-        int length = strrchr(name, '.') - name;
+        int length = stem(name);
         snprintf(s, sizeof s, "%.*s", length < 34 ? length : 34, name);
         int on = i + scroll == chosen;
         fill(on ? NAVY : WHITE, 10, LIST_Y + i * ROW, game.width - 20, ROW - 2);

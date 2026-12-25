@@ -29,7 +29,7 @@ const done = 'all-' + 'done';
 machine.onchunk = () => {};
 await play(machine, 45, [[4, () => machine.type([
   'ping -c 1 10.0.2.2 | grep received', 'nslookup nowhere | tail -2', 'apk add figlet && figlet it works',
-  'curl -sS -o /tmp/a https://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/APKINDEX.tar.gz',
+  'curl -sS -o /tmp/a http://dl-cdn.alpinelinux.org/alpine/v3.25/main/riscv64/APKINDEX.tar.gz',
   'tar tzf /tmp/a && ls -l /tmp/a', 'curl -sS http://10.0.2.77/ ; echo all-""done; poweroff', '',
 ].join('\n'))]]);
 console.log(machine.serial);
