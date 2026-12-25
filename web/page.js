@@ -52,6 +52,14 @@ const handlers = {
   },
   serial({ text }) { linux.serial = (linux.serial + text).slice(-100000); },
   trouble({ text }) { text ? tell(text) : show(''); },
+  refused({ host, reason }) {
+    tell({
+      'Passcode needed': `${host} needs a passcode: Menu > Network.`,
+      'Wrong passcode': 'Wrong passcode. Change it in Menu > Network.',
+      'Cannot connect': `Can’t reach ${host}. It may be hosted on Cloudflare.`,
+      'No relay': 'The network is unavailable.',
+    }[reason] ?? `${host}: ${reason}.`);
+  },
   sending({ name, percent }) { show(percent < 100 ? `Adding ${name}… ${percent}%` : ''); },
   received({ path }) { tell(`Saved as ${path}`); },
   file({ name, blob }) {

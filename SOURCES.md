@@ -7,6 +7,7 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 - Linux 6.18.71, GPL-2.0. Settings: `guest/kernel/kernel.config`.
 - [doomgeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71), GPL-2.0. Changes: `guest/image/files/games/doom.patch` and `doom-x11.c`.
 - NetHack, from Alpine's recipe. Changes: `guest/image/files/nethack.sh`.
+- IceWM, from Alpine's recipe. Changes: `guest/image/files/icewm.sh` and `menu-scroll.patch`.
 - [Peanut-GB](https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905) and its MiniGB APU, MIT.
 - Game Boy games:
   [Libbet and the Magic Floor](https://github.com/pinobatch/libbet) by Damian Yerrick, Zlib;

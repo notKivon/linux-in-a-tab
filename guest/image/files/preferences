@@ -11,3 +11,4 @@ OpaqueMove=1
 OpaqueResize=0
 RebootCommand="reboot"
 ShutdownCommand="poweroff"
+MenuMouseTracking=1

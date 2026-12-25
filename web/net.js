@@ -329,8 +329,9 @@ class Link {
 }
 
 // Opens connections through the relay, one WebSocket for each.
-// `worker/relay.js` describes what they say to each other.
-export function relay(url, passcode) {
+// `worker/relay.js` describes what they say to each other. Linux learns only that
+// a connection failed, so `refused(host, reason)` is told why.
+export function relay(url, passcode, refused = () => {}) {
   return (host, port, events) => {
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
@@ -348,10 +349,13 @@ export function relay(url, passcode) {
       } else if (data.startsWith('took ')) {
         sent -= Number(data.slice(5));
       } else {
+        if (state === 'opening') refused(host, data);
+        state = 'refused';
         events.fail(data);
       }
     };
     socket.onclose = () => {
+      if (state === 'opening') refused(host, 'No relay');
       if (state !== 'ended') events.fail('');
     };
     return {

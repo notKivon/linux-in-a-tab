@@ -1,9 +1,9 @@
 prog "Terminal" xterm xterm
 prog "Files" folder xfe
-prog "Web browser" web dillo
+prog "Web browser" dillo dillo
 prog "Text editor" file xfw
-prog "Calculator" app xcalc
-prog "Clock" pref xclock
+prog "Calculator" calculator xcalc
+prog "Clock" clock xclock
 prog "Eyes" xeyes xeyes
 separator
 menu "Games" folder {

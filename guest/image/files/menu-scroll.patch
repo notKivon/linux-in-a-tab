@@ -1,0 +1,65 @@
+--- a/src/ymenu.cc
++++ b/src/ymenu.cc
+@@ -388,42 +388,32 @@
+ }
+ 
+ void YMenu::handleButton(const XButtonEvent &button) {
+-    if (button.button == Button5) {
+-        if (button.type == ButtonPress && itemCount() > 0) {
+-            if (inrange(button.x_root, x(), x() + int(width()) - 1)) {
+-                const int itemHeight = height() / itemCount();
+-                const int fontHeight = menuFont ? menuFont->height() : 0;
+-                const int stepSize = max(fontHeight, itemHeight);
+-                hideSubmenu();
+-                setPosition(x(), clamp(y() - (int)(button.state & ShiftMask ?
+-                                                   3 * stepSize : stepSize),
+-                                       button.y_root - (int)height() + 1,
+-                                       button.y_root));
+-                if (menuMouseTracking)
+-                    trackMotion(clamp(button.x_root, x() + 2, x() + (int)width() - 3),
+-                                button.y_root, button.state, true);
+-                focusItem(findItem(button.x_root - x(),
+-                                   button.y_root - y()));
+-            }
+-        }
+-    } else if (button.button == Button4) {
++    if (button.button == Button4 || button.button == Button5) {
+         if (button.type == ButtonPress && itemCount() > 0) {
+             if (inrange(button.x_root, x(), x() + int(width()) - 1)) {
+                 const int itemHeight = height() / itemCount();
+                 const int fontHeight = menuFont ? menuFont->height() : 0;
+-                const int stepSize = max(fontHeight, itemHeight);
+-                hideSubmenu();
+-                setPosition(x(), clamp(y() + (int)(button.state & ShiftMask ?
+-                                                   3 * stepSize : stepSize),
+-                                       button.y_root - (int)height() + 1,
+-                                       button.y_root));
+-                if (menuMouseTracking)
+-                    trackMotion(clamp(button.x_root, x() + 2, x() + (int)width() - 3),
+-                                button.y_root, button.state, true);
+-                focusItem(findItem(button.x_root - x(),
+-                                   button.y_root - y()));
++                const int stepSize = max(fontHeight, itemHeight) *
++                                     (button.state & ShiftMask ? 3 : 1);
++                // Scroll only towards a part that is off the screen.
++                int dx, dy;
++                unsigned dw, dh;
++                desktop->getScreenGeometry(&dx, &dy, &dw, &dh, getXiScreen());
++                const int ny = button.button == Button5
++                    ? max(y() - stepSize, min(y(), dy + int(dh) - int(height())))
++                    : min(y() + stepSize, max(y(), dy));
++                if (ny != y()) {
++                    hideSubmenu();
++                    setPosition(x(), ny);
++                    if (menuMouseTracking)
++                        trackMotion(clamp(button.x_root, x() + 2, x() + (int)width() - 3),
++                                    button.y_root, button.state, true);
++                    focusItem(findItem(button.x_root - x(),
++                                       button.y_root - y()));
++                }
+             }
+         }
++        return;
+     } else if (button.button) {
+         int const selItem = findItem(button.x_root - x(),
+                                      button.y_root - y());

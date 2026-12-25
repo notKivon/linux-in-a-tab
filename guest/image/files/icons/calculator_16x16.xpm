@@ -1,0 +1,26 @@
+/* XPM */
+static char *calculator[] = {
+"16 16 6 1",
+"  c None",
+"K c #000000",
+"a c #C0C0C0",
+"b c #A0D0A0",
+"c c #0000A0",
+"d c #C80000",
+"  KKKKKKKKKKKK  ",
+"  KaaaaaaaaaaK  ",
+"  KaKKKKKKKKaK  ",
+"  KaKbbbbbbKaK  ",
+"  KaKKKKKKKKaK  ",
+"  KaaaaaaaaaaK  ",
+"  KaKKaKKaccaK  ",
+"  KaKKaKKaccaK  ",
+"  KaaaaaaaaaaK  ",
+"  KaKKaKKaccaK  ",
+"  KaKKaKKaccaK  ",
+"  KaaaaaaaaaaK  ",
+"  KaKKaKKaddaK  ",
+"  KaKKaKKaddaK  ",
+"  KaaaaaaaaaaK  ",
+"  KKKKKKKKKKKK  "
+};
