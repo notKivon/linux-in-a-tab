@@ -12,6 +12,8 @@ let stopped = false;
 let passcode = '';
 let uptime = 0; // How long Linux had been running when this page took over.
 let saving = null;
+let saves = false; // Whether to save. The store is still read from if not.
+let clock = 0; // How long Linux had been running when it last ran.
 
 const post = (type, data = {}, transfer = []) => postMessage({ type, ...data }, transfer);
 const bytes = (at, length) => new Uint8Array(emu.memory.buffer, at, length);
@@ -69,8 +71,8 @@ async function loadChunk(index, attempt = 0) {
     emu.provide_chunk(index);
   } catch (error) {
     // The files are gone for good once a new version of the site replaces them.
-    const text = error.status === 404 ? 'This page is out of date. Refresh it.' : 'Disk read failed. Retrying…';
-    post('trouble', { text });
+    if (error.status === 404 && attempt > 2) return post('outdated');
+    post('trouble', { text: 'Disk read failed. Retrying…' });
     await pause(Math.min(500 * 2 ** attempt, 8000));
     return loadChunk(index, attempt + 1);
   }
@@ -95,7 +97,7 @@ let ramFits = true;
 let nextSave = 0;
 
 function save(now) {
-  if (!store || saving) return;
+  if (!saves || saving) return;
   const start = performance.now();
   const blocks = [];
   const count = emu.take_changed();
@@ -127,7 +129,7 @@ function save(now) {
     throw new Error('full');
   }).catch(() => {
     post('unsaved', { reason: 'failed' });
-    store = null;
+    saves = false;
   }).then(() => {
     saving = null;
     // Go easy on slow storage, but never fall far behind.
@@ -233,7 +235,8 @@ async function loop() {
         context.putImageData(new ImageData(pixels, WIDTH, rows), 0, emu.first_row());
       }
     }
-    if (now > nextSave) save(now - origin);
+    clock = now - origin;
+    if (now > nextSave) save(clock);
     if (now - lastSpeed > 1000) {
       const total = emu.executed();
       const load = busy / (now - lastSpeed);
@@ -284,8 +287,8 @@ async function resumeSession({ uptime: before, names, state }) {
   uptime = before;
   network.names.push(...names);
   message('T', encode(String(Date.now())));
-  // Keys held when the page closed were never let go of: Ctrl, Shift and Alt.
-  for (const code of [29, 97, 42, 54, 56, 100]) emu.key(code, false);
+  // Keys held when the page closed were never let go of.
+  for (let code = 1; code < 128; code++) emu.key(code, false);
   for (const button of [0, 1, 2]) emu.button(button, false);
   settled = true;
   return true;
@@ -302,6 +305,7 @@ async function start({ canvas, persist, port }) {
     try {
       const digest = await crypto.subtle.digest('SHA-256', wasm);
       store = await Store.open(disk.id, [...new Uint8Array(digest)].join());
+      saves = true;
     } catch {
       post('unsaved', { reason: 'blocked' });
     }
@@ -400,25 +404,26 @@ const running = {
   async restart() {
     message('R');
     await pause(6000);
-    if (!stopped) finish(() => store?.save([], null));
+    // If this fails, what was last saved is still whole.
+    if (!stopped) finish(() => store?.save([], null).catch(() => {}));
   },
   async backup() {
-    if (!store) return post('trouble', { text: 'Backups need browser storage.' });
-    nextSave = 0;
-    await pause(100);
+    if (!saves) return post('trouble', { text: 'Backups need browser storage.' });
     await saving;
+    save(clock);
+    await saving;
+    if (!saves) return;
     post('file', { name: 'linux-disk.backup', blob: await store.backup() });
   },
   async restore({ file }) {
-    if (!store) return;
-    // Read it before stopping, in case it is no good.
-    const saver = store;
-    store = null;
+    if (!saves) return;
+    // Linux keeps running until this works, in case the file is no good.
+    saves = false;
     await saving;
     try {
-      await saver.restore(file);
+      await store.restore(file, disk.size / BLOCK);
     } catch (error) {
-      store = saver;
+      saves = true;
       return post('trouble', {
         text: error.reason === 'version' ? 'That backup needs a different disk image.'
           : 'That isn’t a disk backup.',

@@ -10,7 +10,6 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/file.h>
 #include <termios.h>
 #include <unistd.h>
 
@@ -35,10 +34,8 @@ static void send(int port, const char *s) {
     uint32_t n = strlen(s);
     unsigned char message[256] = {'W', n, n >> 8, n >> 16, n >> 24};
     memcpy(message + 5, s, n);
-    int lock = open("/run/download.lock", O_CREAT | O_RDWR | O_CLOEXEC, 0600);
-    /* Skip a turn if a download is using the connection. */
-    if (flock(lock, LOCK_EX | LOCK_NB) == 0 && write(port, message, n + 5) < 0) {}
-    close(lock);
+    /* In one write, as bridge.c also writes here. */
+    if (write(port, message, n + 5) < 0) {}
 }
 
 int main(void) {

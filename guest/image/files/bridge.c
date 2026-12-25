@@ -27,6 +27,7 @@
 
 static int port;
 static unsigned char data[MOST + 1];
+static unsigned char message[5 + MOST];
 
 static void open_port(void)
 {
@@ -70,14 +71,19 @@ static void read_all(void *to, size_t n)
 
 static void send_message(char type, const void *from, uint32_t n)
 {
-    unsigned char head[5 + 1024] = { type, n, n >> 8, n >> 16, n >> 24 };
-    // Short messages go in one piece, as active-window also writes here.
-    uint32_t with = n <= 1024 ? n : 0;
-    memcpy(head + 5, from, with);
-    if (write_all(port, head, 5 + with) || write_all(port, (char *)from + with, n - with)) {
+    unsigned char head[5] = { type, n, n >> 8, n >> 16, n >> 24 };
+    memcpy(message, head, 5);
+    memcpy(message + 5, from, n);
+    // Other programs write here too. Linux keeps a single write in one piece, as
+    // long as no signal, such as Ctrl+C, cuts it short.
+    sigset_t all, before;
+    sigfillset(&all);
+    sigprocmask(SIG_BLOCK, &all, &before);
+    if (write_all(port, message, 5 + n)) {
         perror("download");
         exit(1);
     }
+    sigprocmask(SIG_SETMASK, &before, NULL);
 }
 
 static int download(const char *path)
@@ -88,6 +94,11 @@ static int download(const char *path)
     char *real = realpath(path, NULL);
     if (!real || stat(real, &s)) {
         perror(path);
+        free(real);
+        return 1;
+    }
+    if (!S_ISREG(s.st_mode) && !S_ISDIR(s.st_mode)) {
+        fprintf(stderr, "%s: not a file or folder\n", path);
         free(real);
         return 1;
     }
@@ -252,7 +263,7 @@ int main(int argc, char **argv)
         return 1;
     }
     open_port();
-    // Two downloads at once would mix up their messages.
+    // Two downloads at once would mix up their files.
     int lock = open("/run/download.lock", O_CREAT | O_RDWR, 0600);
     flock(lock, LOCK_EX);
     int failed = 0;

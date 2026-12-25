@@ -18,7 +18,12 @@ static void place_food(void) {
     while (hits(food.x, food.y, length));
 }
 
+static void keep_best(void) {
+    if (score > best) best = score, record = 1, save_score("snake", best);
+}
+
 static void reset(void) {
+    keep_best();
     length = 4, dx = 1, dy = 0, queued = 0, score = 0, state = 0, record = 0, due = 0;
     for (int i = 0; i < length; i++) body[i].x = W / 2 - i, body[i].y = H / 2;
     place_food();
@@ -29,7 +34,7 @@ static int pace(void) { return score > 45 ? 65 : 155 - score * 2; }
 
 static void over(void) {
     state = 3;
-    if (score > best) best = score, record = 1, save_score("snake", best);
+    keep_best();
     redraw();
 }
 
@@ -122,6 +127,7 @@ int main(void) {
     game.draw = draw, game.press = press, game.motion = motion, game.key = key, game.tick = tick;
     open_window();
     best = load_score("snake");
+    atexit(keep_best);
     reset();
     run();
 }

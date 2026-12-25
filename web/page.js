@@ -16,11 +16,19 @@ function tell(text) {
   fading = setTimeout(() => show(''), 6000);
 }
 
-const whileRunning = ['play', 'add', 'backup', 'restore', 'restart'].map($);
-for (const item of whileRunning) item.disabled = true;
+// Browsers can be set to refuse storage. The page works without it.
+function recall(storage, name) {
+  try { return window[storage].getItem(name); } catch { return null; }
+}
+function remember(storage, name, value) {
+  try { window[storage].setItem(name, value); } catch { /* It is forgotten. */ }
+}
+
+const whileRunning = ['add', 'backup', 'restore', 'restart'].map($);
+for (const item of [...whileRunning, $('play')]) item.disabled = true;
 
 function stop(text, button) {
-  for (const item of whileRunning) item.disabled = true;
+  for (const item of [...whileRunning, $('play')]) item.disabled = true;
   $('text').textContent = text;
   $('again').textContent = button;
   $('again').hidden = !button;
@@ -52,6 +60,10 @@ const handlers = {
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  },
+  outdated() {
+    warning = 'This page is out of date. Refresh it.';
+    show('');
   },
   unsaved({ reason }) {
     warning = reason === 'failed'
@@ -85,8 +97,10 @@ function claimDisk() {
   });
 }
 
+let passcode = recall('localStorage', 'passcode') ?? '';
+
 // Sound. Browsers allow it only after a click or a key press.
-let sound = null, muted = localStorage.getItem('muted') === '1';
+let sound = null, muted = recall('localStorage', 'muted') === '1';
 function setUpSound() {
   const { port1, port2 } = new MessageChannel();
   if (!window.AudioContext) return port2;
@@ -107,13 +121,13 @@ function setUpSound() {
 
 function start() {
   // A refresh should carry on without asking again.
-  sessionStorage.setItem('started', '1');
+  remember('sessionStorage', 'started', '1');
   $('text').textContent = 'Starting…';
   $('again').hidden = true;
   $('again').onclick = () => location.reload();
   const screen = canvas.transferControlToOffscreen();
   const port = setUpSound();
-  send('passcode', { passcode: localStorage.getItem('passcode') ?? '' });
+  send('passcode', { passcode });
   claimDisk().then((persist) => {
     if (!persist) {
       warning = 'Linux is open in another tab. Changes here won’t be saved.';
@@ -203,22 +217,37 @@ function point(event) {
 }
 const button = (index, down) => send('button', { index, down });
 const wheel = (steps) => send('wheel', { steps });
-const BUTTONS = [0, 2, 1]; // The browser puts middle before right; Linux doesn't.
+// Browsers report only the first button to go down and the last to come up. What
+// happens in between shows up as movement. `now` has a bit for each: left, right
+// and middle. A press counts only if it `begins` on the screen.
+let buttonsDown = 0;
+function setButtons(now, begins = false) {
+  if (!buttonsDown && !begins) return;
+  for (const index of [0, 1, 2]) {
+    if ((now ^ buttonsDown) >> index & 1) button(index, Boolean(now >> index & 1));
+  }
+  buttonsDown = now & 7;
+}
 const isTouch = (event) => event.pointerType === 'touch';
-canvas.addEventListener('pointermove', (event) => { if (!isTouch(event)) point(event); });
+canvas.addEventListener('pointermove', (event) => {
+  if (isTouch(event)) return;
+  point(event);
+  setButtons(event.buttons);
+});
 canvas.addEventListener('pointerdown', (event) => {
   if (isTouch(event)) return;
   event.preventDefault();
   canvas.focus();
   canvas.setPointerCapture(event.pointerId);
   point(event);
-  if (event.button < 3) button(BUTTONS[event.button], true);
+  setButtons(event.buttons, true);
 });
 canvas.addEventListener('pointerup', (event) => {
   if (isTouch(event)) return;
   point(event);
-  if (event.button < 3) button(BUTTONS[event.button], false);
+  setButtons(event.buttons);
 });
+canvas.addEventListener('pointercancel', (event) => { if (!isTouch(event)) setButtons(0); });
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 let scrolled = 0;
 canvas.addEventListener('wheel', (event) => {
@@ -229,7 +258,11 @@ canvas.addEventListener('wheel', (event) => {
   scrolled -= steps * 40;
 }, { passive: false });
 linux.zoomTo = setUpTouch({ canvas, point, button, wheel, press, type, KEYS });
-handlers.window = setUpGames({ canvas, send, press, button, wheel, zoomTo: linux.zoomTo, tell, KEYS });
+const windowChanged = setUpGames({ canvas, send, press, button, setButtons, wheel, zoomTo: linux.zoomTo, tell, KEYS });
+handlers.window = (data) => {
+  $('play').disabled = false; // Before now, the desktop wasn't up.
+  windowChanged(data);
+};
 
 // Files dropped on the page go to the home folder.
 function addFiles(list) {
@@ -289,7 +322,7 @@ $('restore').onclick = () => choose('.backup', ([file]) => {
 });
 $('mute').onclick = () => {
   muted = !muted;
-  localStorage.setItem('muted', muted ? '1' : '0');
+  remember('localStorage', 'muted', muted ? '1' : '0');
   muted ? sound?.suspend() : sound?.resume();
 };
 $('restart').onclick = () => {
@@ -301,11 +334,12 @@ $('erase').onclick = () => ask('confirm-erase', () => {
   send('erase');
 });
 $('network').onclick = () => {
-  $('passcode').value = localStorage.getItem('passcode') ?? '';
+  $('passcode').value = passcode;
   ask('internet', () => setPasscode($('passcode').value.trim()));
 };
-function setPasscode(passcode) {
-  localStorage.setItem('passcode', passcode);
+function setPasscode(text) {
+  passcode = text;
+  remember('localStorage', 'passcode', passcode);
   send('passcode', { passcode });
   if (!passcode) return;
   const url = new URL('relay', location.href);
@@ -318,13 +352,13 @@ function setPasscode(passcode) {
 }
 $('full').hidden = !document.fullscreenEnabled;
 $('full').onclick = async () => {
-  // The buttons for games are outside the screen.
-  const playing = document.body.classList.contains('playing');
-  await (playing ? document.documentElement : $('screen')).requestFullscreen();
+  // On phones, the buttons for games are outside the screen.
+  const phone = matchMedia('(pointer: coarse)').matches;
+  await (phone ? document.documentElement : $('screen')).requestFullscreen();
   navigator.keyboard?.lock?.().catch(() => {}); // Sends Escape to Linux too.
   canvas.focus();
 };
 document.addEventListener('visibilitychange', () => { if (document.hidden) send('save'); });
 
 $('again').onclick = start;
-if (sessionStorage.getItem('started')) start();
+if (recall('sessionStorage', 'started')) start();

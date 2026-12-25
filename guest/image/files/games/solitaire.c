@@ -210,7 +210,7 @@ static void release(int x, int y) {
 }
 
 static void key(KeySym k, int repeat) {
-    if (repeat) return;
+    if (repeat || from >= 0) return; /* A card is being held. */
     if (k == XK_u || k == XK_z || k == XK_BackSpace) undo();
     if (k == XK_space && !won && !finishing) draw_stock();
     if (k == XK_n || (k == XK_Return && won)) deal();

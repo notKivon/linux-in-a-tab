@@ -38,7 +38,7 @@ export class Network {
     const view = new DataView(frame.buffer, frame.byteOffset, frame.length);
     if (frame.length < 34) return;
     const kind = view.getUint16(12);
-    if (kind === 0x0806 && view.getUint16(20) === 1) this.arp(view);
+    if (kind === 0x0806 && frame.length >= 42 && view.getUint16(20) === 1) this.arp(view);
     if (kind !== 0x0800) return;
     const header = (frame[14] & 15) * 4;
     const body = frame.subarray(14 + header, 14 + view.getUint16(16));
@@ -81,7 +81,7 @@ export class Network {
   }
 
   ping(to, body) {
-    if (body[0] !== 8 || (to !== ROUTER && to !== DNS)) return;
+    if (body.length < 8 || body[0] !== 8 || (to !== ROUTER && to !== DNS)) return;
     const reply = body.slice();
     reply.set([0, 0, 0, 0]);
     this.packet(1, to, reply, 2);
@@ -192,7 +192,7 @@ class Link {
     this.scale = null;
     for (let i = 20; i < (body[12] >> 4) * 4 && body[i];) {
       if (body[i] === 1) { i++; continue; }
-      if (body[i] === 2) this.largest = body[i + 2] << 8 | body[i + 3];
+      if (body[i] === 2) this.largest = Math.max(body[i + 2] << 8 | body[i + 3], 64);
       if (body[i] === 3) this.scale = Math.min(body[i + 2], 14);
       i += Math.max(body[i + 1], 2);
     }
@@ -334,7 +334,7 @@ export function relay(url, passcode) {
   return (host, port, events) => {
     const socket = new WebSocket(url);
     socket.binaryType = 'arraybuffer';
-    let state = 'opening', taken = 0;
+    let state = 'opening', taken = 0, sent = 0; // sent: what the relay has yet to pass on
     const say = (what) => { if (socket.readyState === 1) socket.send(what); };
     socket.onopen = () => say(JSON.stringify({ host, port, passcode: passcode() }));
     socket.onmessage = ({ data }) => {
@@ -345,6 +345,8 @@ export function relay(url, passcode) {
       } else if (data === 'end') {
         state = 'ended';
         events.end();
+      } else if (data.startsWith('took ')) {
+        sent -= Number(data.slice(5));
       } else {
         events.fail(data);
       }
@@ -353,8 +355,11 @@ export function relay(url, passcode) {
       if (state !== 'ended') events.fail('');
     };
     return {
-      send: say,
-      waiting: () => socket.bufferedAmount,
+      send(data) {
+        sent += data.length;
+        say(data);
+      },
+      waiting: () => sent,
       end: () => say('end'),
       close: () => { state = 'ended'; socket.close(); },
       // Tells the relay now and then how much has arrived, so it can keep pace.

@@ -38,7 +38,7 @@ static XShmSegmentInfo shared;
 static Atom closing;
 static int last_x = -1, last_y, moved_x, moved_y, buttons;
 static struct { unsigned char key, down; } queue[256];
-static unsigned char head, tail;
+static unsigned char head, tail, held[256];
 
 static unsigned char translate(KeySym k)
 {
@@ -81,6 +81,7 @@ static void add_key(int down, unsigned char key)
 {
     if (!key)
         return;
+    held[key] = down;
     queue[head].key = key;
     queue[head++].down = down;
 }
@@ -179,9 +180,11 @@ static void read_events(void)
             break;
         }
         case FocusOut:
-            /* Whatever was held is let go somewhere else. */
+            /* Whatever is held will be let go somewhere else. Doom takes only
+             * one of these at a time, so send no more than it needs. */
             for (int k = 1; k < 256; k++)
-                add_key(0, k);
+                if (held[k])
+                    add_key(0, k);
             buttons = 0;
             post_mouse();
             break;
