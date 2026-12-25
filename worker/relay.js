@@ -24,7 +24,7 @@ async function refusal({ host, port, passcode }, env) {
     || !Number.isInteger(port) || port < 1 || port > 65535) return 'Bad request';
   if (PACKAGES.includes(host) && (port === 80 || port === 443)) return null;
   if (typeof passcode !== 'string' || !passcode) return 'Passcode needed';
-  if (!env.PASSCODE || env.PASSCODE.length < SHORTEST_PASSCODE) return 'No passcode is set up';
+  if (!env.PASSCODE || env.PASSCODE.length < SHORTEST_PASSCODE) return 'This site’s owner hasn’t set a valid passcode';
   if (!await same(passcode, env.PASSCODE)) return 'Wrong passcode';
   return port === 25 ? 'Port not allowed' : null;
 }
