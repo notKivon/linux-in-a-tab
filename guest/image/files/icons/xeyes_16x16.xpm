@@ -1,0 +1,23 @@
+/* XPM */
+static char *xeyes[] = {
+"16 16 3 1",
+"  c None",
+"K c #000000",
+"W c #FFFFFF",
+"                ",
+"  KKKK    KKKK  ",
+" KWWWWK  KWWWWK ",
+" KWWWWK  KWWWWK ",
+"KWWWWWWKKWWWWWWK",
+"KWWWWWWKKWWWWWWK",
+"KWWWWWWKKWWWWWWK",
+"KWWWWWWKKWWWWWWK",
+"KWWWKKWKKWWWKKWK",
+"KWWKKKWKKWWKKKWK",
+"KWWKKKWKKWWKKKWK",
+"KWWWKKWKKWWWKKWK",
+" KWWWWK  KWWWWK ",
+" KWWWWK  KWWWWK ",
+"  KKKK    KKKK  ",
+"                "
+};

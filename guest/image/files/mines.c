@@ -6,15 +6,20 @@
 #include <string.h>
 #include <time.h>
 
-enum { W = 16, H = 16, MINES = 40, CELL = 24, TOP = 44, PAD = 8 };
-enum { WIDTH = W * CELL + PAD * 2, HEIGHT = H * CELL + TOP + PAD };
+enum { CELL = 24, TOP = 76, PAD = 8, MAX_W = 30, MAX_H = 16 };
+enum { LEVEL_Y = 8, LEVEL_W = 76, LEVEL_H = 26, LEVEL_STEP = 82, MIN_WIDTH = 264 };
+
+static const struct { const char *name; int w, h, mines; } levels[] = {
+    {"Easy", 9, 9, 10}, {"Medium", 16, 16, 40}, {"Hard", 30, 16, 99},
+};
+static int level, W, H, MINES, WIDTH, HEIGHT, left; /* left: where the board starts */
 
 static Display *dpy;
 static Window win;
 static GC gc;
 static XFontStruct *font;
 static unsigned long grey, light, dark, white, black, red, numbers[9];
-static char mine[H][W], open_[H][W], flag[H][W];
+static char mine[MAX_H][MAX_W], open_[MAX_H][MAX_W], flag[MAX_H][MAX_W];
 static int state, opened, flags; /* state: 0 new, 1 playing, 2 lost, 3 won */
 static time_t started, ended;
 
@@ -37,9 +42,9 @@ static void fill(unsigned long c, int x, int y, int w, int h) {
     XFillRectangle(dpy, win, gc, x, y, w, h);
 }
 
-static void raised(int x, int y, int w, int h) {
-    fill(light, x, y, w, h);
-    fill(dark, x + 2, y + 2, w - 2, h - 2);
+static void bevel(int x, int y, int w, int h, int pressed) {
+    fill(pressed ? dark : light, x, y, w, h);
+    fill(pressed ? light : dark, x + 2, y + 2, w - 2, h - 2);
     fill(grey, x + 2, y + 2, w - 4, h - 4);
 }
 
@@ -51,10 +56,10 @@ static void text(unsigned long c, int cx, int cy, const char *s) {
 }
 
 static void draw_cell(int y, int x) {
-    int px = PAD + x * CELL, py = TOP + y * CELL, mid = CELL / 2;
+    int px = left + x * CELL, py = TOP + y * CELL, mid = CELL / 2;
     int show = open_[y][x] || (state == 2 && mine[y][x] && !flag[y][x]);
     if (!show) {
-        raised(px, py, CELL, CELL);
+        bevel(px, py, CELL, CELL, 0);
         if (flag[y][x]) {
             fill(black, px + 11, py + 6, 2, 12);
             fill(red, px + 5, py + 6, 7, 6);
@@ -73,16 +78,25 @@ static void draw_cell(int y, int x) {
     }
 }
 
+static int level_x(int i) {
+    return WIDTH / 2 - LEVEL_W / 2 + (i - 1) * LEVEL_STEP;
+}
+
 static void draw_top(void) {
     char s[64];
+    int mid = TOP - 22;
     int t = state == 0 ? 0 : (state == 1 ? time(0) : ended) - started;
     fill(grey, 0, 0, WIDTH, TOP);
+    for (int i = 0; i < 3; i++) {
+        bevel(level_x(i), LEVEL_Y, LEVEL_W, LEVEL_H, i == level);
+        text(black, level_x(i) + LEVEL_W / 2, LEVEL_Y + LEVEL_H / 2, levels[i].name);
+    }
     snprintf(s, sizeof s, "Mines %d", MINES - flags);
-    text(black, 60, TOP / 2, s);
+    text(black, 44, mid, s);
     snprintf(s, sizeof s, "Time %d", t);
-    text(black, WIDTH - 60, TOP / 2, s);
-    raised(WIDTH / 2 - 45, 7, 90, 30);
-    text(black, WIDTH / 2, TOP / 2, state == 2 ? "Try again" : state == 3 ? "You won!" : "New game");
+    text(black, WIDTH - 44, mid, s);
+    bevel(WIDTH / 2 - 45, mid - 15, 90, 30, 0);
+    text(black, WIDTH / 2, mid, state == 2 ? "Try again" : state == 3 ? "You won!" : "New game");
 }
 
 static void draw(void) {
@@ -97,6 +111,24 @@ static void reset(void) {
     memset(open_, 0, sizeof open_);
     memset(flag, 0, sizeof flag);
     state = opened = flags = 0;
+}
+
+static void set_level(int n) {
+    level = n;
+    W = levels[n].w, H = levels[n].h, MINES = levels[n].mines;
+    WIDTH = W * CELL + PAD * 2;
+    if (WIDTH < MIN_WIDTH) WIDTH = MIN_WIDTH;
+    HEIGHT = H * CELL + TOP + PAD;
+    left = (WIDTH - W * CELL) / 2;
+    reset();
+}
+
+/* Fixes the window at the size of the current level. */
+static void fit_window(void) {
+    XSizeHints hints = {.flags = PMinSize | PMaxSize, .min_width = WIDTH, .max_width = WIDTH,
+                        .min_height = HEIGHT, .max_height = HEIGHT};
+    XSetWMNormalHints(dpy, win, &hints);
+    XResizeWindow(dpy, win, WIDTH, HEIGHT);
 }
 
 static void reveal(int y, int x) {
@@ -115,11 +147,19 @@ static void reveal(int y, int x) {
 
 static void click(int px, int py, int button) {
     if (py < TOP) {
-        if (abs(px - WIDTH / 2) < 45) reset(), draw();
+        if (button != 1) return;
+        if (py >= TOP - 37 && py < TOP - 7 && abs(px - WIDTH / 2) < 45) reset(), draw();
+        for (int i = 0; i < 3; i++)
+            if (py >= LEVEL_Y && py < LEVEL_Y + LEVEL_H && px >= level_x(i) && px < level_x(i) + LEVEL_W) {
+                set_level(i);
+                fit_window();
+                draw();
+                return;
+            }
         return;
     }
-    int x = (px - PAD) / CELL, y = (py - TOP) / CELL;
-    if (px < PAD || x >= W || y >= H || state > 1) return;
+    int x = (px - left) / CELL, y = (py - TOP) / CELL;
+    if (px < left || x >= W || y >= H || state > 1) return;
     if (button == 3) {
         if (open_[y][x]) return;
         flag[y][x] ^= 1;
@@ -155,13 +195,12 @@ int main(void) {
     grey = color("gray75"), light = color("white"), dark = color("gray50");
     white = light, black = color("black"), red = color("red");
     for (int i = 0; i < 9; i++) numbers[i] = color(names[i]);
+    set_level(1);
     win = XCreateSimpleWindow(dpy, DefaultRootWindow(dpy), 0, 0, WIDTH, HEIGHT, 0, black, grey);
     XStoreName(dpy, win, "Minesweeper");
     XClassHint class = {"mines", "Mines"};
     XSetClassHint(dpy, win, &class);
-    XSizeHints hints = {.flags = PMinSize | PMaxSize, .min_width = WIDTH, .max_width = WIDTH,
-                        .min_height = HEIGHT, .max_height = HEIGHT};
-    XSetWMNormalHints(dpy, win, &hints);
+    fit_window();
     Atom gone = XInternAtom(dpy, "WM_DELETE_WINDOW", 0);
     XSetWMProtocols(dpy, win, &gone, 1);
     XSelectInput(dpy, win, ExposureMask | ButtonPressMask);

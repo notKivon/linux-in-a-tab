@@ -6,10 +6,10 @@ prog "Clock" pref xclock
 separator
 menu "Games" folder {
 prog "Doom" doom doom
-prog "Minesweeper" bomb mines
-prog "Tetris" tetris xterm -title Tetris -e tetris
-prog "Solitaire" solitaire xterm -title Solitaire -e ttysolitaire
-prog "NetHack" nethack xterm -title NetHack -e nethack
+prog "Minesweeper" mines mines
+prog "Tetris" tetris xterm -name tetris -title Tetris -e tetris
+prog "Solitaire" solitaire xterm -name solitaire -geometry 80x28 -title Solitaire -e ttysolitaire
+prog "NetHack" nethack xterm -name nethack -title NetHack -e nethack
 prog "Eyes" xeyes xeyes
 }
 menu "System" folder {

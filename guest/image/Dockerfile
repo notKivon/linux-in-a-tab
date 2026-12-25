@@ -3,7 +3,11 @@ RUN apk add --no-cache gcc make musl-dev libx11-dev libxext-dev git
 COPY files/mines.c /src/
 RUN gcc -O2 -Wall -o /usr/bin/mines /src/mines.c -lX11
 RUN git clone -q https://github.com/ozkl/doomgeneric /src/doom && cd /src/doom && git checkout -q e257a09527062bfb986b6e5e0780839b6cbd5b71 \
- && cd doomgeneric && make -j4 CC=gcc CFLAGS="-O2 -std=gnu17 -w -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE" && cp doomgeneric /usr/bin/doom-engine
+ && cd doomgeneric \
+ && sed -i -e 's|#include <X11/Xlib.h>|&\n#include <X11/Xutil.h>|' \
+      -e 's|^ *XMapWindow(.*|    XSetClassHint(s_Display, s_Window, \&(XClassHint){"doom", "Doom"});\n&|' doomgeneric_xlib.c \
+ && grep -q XSetClassHint doomgeneric_xlib.c \
+ && make -j4 CC=gcc CFLAGS="-O2 -std=gnu17 -w -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE" && cp doomgeneric /usr/bin/doom-engine
 
 FROM alpine:3.25
 RUN apk add --no-cache xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
@@ -16,6 +20,7 @@ COPY files/xorg.conf files/Xresources files/session /etc/X11/
 COPY files/rc.boot /etc/rc.boot
 COPY files/desktop /usr/bin/desktop
 COPY files/menu files/toolbar files/preferences files/prefoverride files/winoptions /etc/icewm/
+COPY files/icons/ /usr/share/icewm/icons/
 COPY files/profile /etc/profile
 COPY files/doom /usr/bin/doom
 COPY files/xferc /root/.config/xfe/xferc

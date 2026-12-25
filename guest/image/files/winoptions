@@ -1,3 +1,8 @@
-Mines.icon: bomb
+Doom.icon: doom
+Mines.icon: mines
+tetris.icon: tetris
+solitaire.icon: solitaire
+nethack.icon: nethack
+XEyes.icon: xeyes
 XCalc.icon: app
 XClock.icon: pref
