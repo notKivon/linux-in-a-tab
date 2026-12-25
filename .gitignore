@@ -5,4 +5,6 @@ web/emulator.wasm
 emulator/target/
 node_modules/
 .cloudflare/
+.wrangler/
 .DS_Store
+.dev.vars
