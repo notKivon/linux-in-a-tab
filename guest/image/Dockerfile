@@ -1,20 +1,33 @@
 FROM alpine:3.25 AS programs
-RUN apk add --no-cache gcc make musl-dev libx11-dev libxext-dev git
-COPY files/mines.c /src/
-RUN gcc -O2 -Wall -o /usr/bin/mines /src/mines.c -lX11
+RUN apk add --no-cache gcc make musl-dev linux-headers libx11-dev libxext-dev libxft-dev git curl
+COPY files/games/ /src/
+# Peanut-GB, a Game Boy emulator.
+RUN cd /src && commit=d0bcca771c83a2638c93a9ae61f3d51f226dc905 \
+ && for f in peanut_gb.h examples/sdl2/minigb_apu/minigb_apu.h examples/sdl2/minigb_apu/minigb_apu.c; do \
+      curl -sSfLO --retry 5 --retry-all-errors https://cdn.jsdelivr.net/gh/deltabeard/Peanut-GB@$commit/$f || exit 1; done
+RUN cd /src && mkdir /games && cc="gcc -O2 -Wall" && set -e \
+ && for g in 2048 active-window mines snake solitaire tetris; do $cc -o /games/$g $g.c -lX11; done \
+ && $cc -I/usr/include/freetype2 -o /games/chess chess.c -lX11 -lXft -lfontconfig \
+ && gcc -O3 -w -DMINIGB_APU_AUDIO_FORMAT_S16SYS -DAUDIO_SAMPLE_RATE=22050 -o /games/gameboy gameboy.c minigb_apu.c -lX11 -lXext
 RUN git clone -q https://github.com/ozkl/doomgeneric /src/doom && cd /src/doom && git checkout -q e257a09527062bfb986b6e5e0780839b6cbd5b71 \
- && cd doomgeneric \
- && sed -i -e 's|#include <X11/Xlib.h>|&\n#include <X11/Xutil.h>|' \
-      -e 's|^ *XMapWindow(.*|    XSetClassHint(s_Display, s_Window, \&(XClassHint){"doom", "Doom"});\n&|' doomgeneric_xlib.c \
- && grep -q XSetClassHint doomgeneric_xlib.c \
- && make -j4 CC=gcc CFLAGS="-O2 -std=gnu17 -w -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE" && cp doomgeneric /usr/bin/doom-engine
+ && git apply ../doom.patch && cd doomgeneric && cp ../../doom-x11.c doomgeneric_xlib.c \
+ && make -j4 CC=gcc CFLAGS="-O2 -std=gnu17 -w -DNORMALUNIX -DLINUX -D_DEFAULT_SOURCE" LIBS="-lm -lX11 -lXext" && cp doomgeneric /games/doom-engine
+# Freely licensed Game Boy games, from the Homebrew Hub collection.
+RUN mkdir "/gb" && cd /gb && commit=d345ef2a03a97ede6977c7130e7055e065afa87d \
+ && get() { curl -sSfL --retry 5 --retry-all-errors -o "$1" https://cdn.jsdelivr.net/gh/gbdev/database@$commit/entries/$2 \
+      && echo "$3  $1" | sha256sum -c; } \
+ && get "Libbet and the Magic Floor.gb" libbet/libbet.gb 079d161bf2bff4f3baec01339b4f6f02ff6f966c69456885a165b97aac11fa12 \
+ && get "PostBot.gb" postbot/PostBot.gb 65824d3d7df8003f19923b38055a0660c20542cc363894091da661d9d49d13ad \
+ && get "Renegade Rush.gb" renegade-rush/RenegadeRush.gb 0511a3de1bb59a5bd8bcf4e1463df7ea03a2aae66f30542b85ee51aa25f527a6 \
+ && get "Tobu Tobu Girl.gb" tobutobugirl/tobu.gb 5d3871cae77db2287807e8914fd21f76203e73aa3fec20955489d45cb4571d8f
 
 FROM alpine:3.25
 RUN apk add --no-cache xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
     icewm xterm xfe xfe-xfw xfe-xfi xcalc xclock xeyes font-terminus font-dejavu font-misc-misc font-adobe-100dpi \
     htop fastfetch nano less python3 lua5.4 tcc tcc-dev musl-dev \
-    micro-tetris tty-solitaire nethack freedoom ncurses-terminfo
-COPY --from=programs /usr/bin/mines /usr/bin/doom-engine /usr/bin/
+    brogue gnuchess libxft nethack freedoom ncurses-terminfo
+COPY --from=programs /games/ /usr/bin/
+COPY --from=programs ["/gb/", "/root/Game Boy/"]
 COPY files/inittab /etc/inittab
 COPY files/xorg.conf files/Xresources files/session /etc/X11/
 COPY files/rc.boot /etc/rc.boot
@@ -32,6 +45,7 @@ RUN chmod +x /etc/rc.boot /usr/bin/desktop /etc/X11/session /usr/bin/doom \
 # and image layers store whole seconds.
 RUN find /usr/share/fonts -exec touch -d @1700000000 {} + && fc-cache -f
 # Fail here, not at run time, if a program in the menu is missing.
-RUN for p in xterm xfe xfw xcalc xclock mines doom-engine tetris ttysolitaire nethack xeyes htop fastfetch; do \
+RUN for p in xterm xfe xfw xcalc xclock xeyes htop fastfetch \
+      2048 active-window brogue chess doom-engine gameboy gnuchess mines nethack snake solitaire tetris; do \
       command -v $p >/dev/null || { echo "missing: $p"; exit 1; }; done; \
-    test -f /usr/share/games/doom/freedoom1.wad
+    test -f /usr/share/games/doom/freedoom1.wad && test -f /usr/share/games/doom/freedoom2.wad

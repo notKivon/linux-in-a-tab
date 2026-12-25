@@ -1,0 +1,24 @@
+/* XPM */
+static char *icon_chess[] = {
+"16 16 4 1",
+"  c None",
+"W c #000000",
+"R c #C0C0C0",
+"r c #FFFFFF",
+"      W W       ",
+"     WrWrW      ",
+"     WrrrrW     ",
+"    WrrrrrrW    ",
+"   WrWrrrrrrW   ",
+"  WrrrrrrrrrW   ",
+"  WrrWWrrrrrW   ",
+"   WW WrrrrrW   ",
+"     WrrrrrW    ",
+"    WrrrrrrW    ",
+"    WrrrrrrrW   ",
+"   WWWWWWWWWW   ",
+"  WRRRRRRRRRRW  ",
+" WrrrrrrrrrrrrW ",
+" WrrrrrrrrrrrrW ",
+"  WWWWWWWWWWWW  "
+};

@@ -1,0 +1,25 @@
+/* XPM */
+static char *icon_snake[] = {
+"16 16 5 1",
+"  c None",
+"W c #000000",
+"R c #00C000",
+"r c #80FF40",
+"Y c #FF0000",
+"                ",
+"                ",
+"        WWW     ",
+"    WWWWrrrW WW ",
+"   WrRRrRWRWWYYW",
+"   WRRRRRRRYYYYW",
+"   WRRWWWWW  WW ",
+"   WrRWWWWWWW   ",
+"   WRRrRRrRRRW  ",
+"   WRRRRRRRrRW  ",
+"    WWWWWWWRRW  ",
+"  WWWWWWWWWRRW  ",
+" WrRRrRRrRRrRW  ",
+" WRRRRRRRRRRRW  ",
+"  WWWWWWWWWWW   ",
+"                "
+};

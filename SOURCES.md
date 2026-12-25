@@ -5,7 +5,13 @@ The disk image and kernel contain the software below. The latest
 GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 
 - Linux 6.18.71, GPL-2.0. Settings: `guest/kernel/kernel.config`.
-- [doomgeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71), GPL-2.0.
+- [doomgeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71), GPL-2.0. Changes: `guest/image/files/games/doom.patch` and `doom-x11.c`.
+- [Peanut-GB](https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905) and its MiniGB APU, MIT.
+- Game Boy games:
+  [Libbet and the Magic Floor](https://github.com/pinobatch/libbet) by Damian Yerrick, Zlib;
+  [PostBot](https://github.com/MasterIV/PostBot) by Tobias Rojahn, MIT;
+  [Renegade Rush](https://github.com/QuinnPainter/Renegade-Rush) by quinnp, MIT;
+  [Tobu Tobu Girl](https://github.com/SimonLarsen/tobutobugirl) by Tangram Games, code MIT, art and music CC BY 4.0.
 - Alpine Linux 3.25 packages:
 
 | Package | Version | Licence | Alpine |

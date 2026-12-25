@@ -1,4 +1,5 @@
 #!/bin/sh
 xrdb -merge /etc/X11/Xresources
 xset s off -dpms 2>/dev/null
+active-window &
 exec icewm-session

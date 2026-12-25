@@ -5,5 +5,3 @@ XTerm*foreground: #d0d0d0
 XTerm*saveLines: 2000
 XTerm*loginShell: true
 XTerm*utf8: 1
-! The long piece in Tetris, the only thing it draws in this colour.
-tetris*color7: #ff8700

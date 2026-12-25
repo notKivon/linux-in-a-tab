@@ -3,14 +3,20 @@ prog "Files" folder xfe
 prog "Text editor" file xfw
 prog "Calculator" app xcalc
 prog "Clock" pref xclock
+prog "Eyes" xeyes xeyes
 separator
 menu "Games" folder {
+prog "2048" 2048 2048
+prog "Brogue" brogue brogue
+prog "Chess" chess chess
 prog "Doom" doom doom
+prog "Doom 2" doom doom 2
+prog "Game Boy" gameboy gameboy
 prog "Minesweeper" mines mines
-prog "Tetris" tetris xterm -name tetris -title Tetris -e tetris
-prog "Solitaire" solitaire xterm -name solitaire -geometry 80x28 -title Solitaire -e ttysolitaire
 prog "NetHack" nethack xterm -name nethack -title NetHack -e nethack
-prog "Eyes" xeyes xeyes
+prog "Snake" snake snake
+prog "Solitaire" solitaire solitaire
+prog "Tetris" tetris tetris
 }
 menu "System" folder {
 prog "Task manager" run xterm -title "Task manager" -e htop

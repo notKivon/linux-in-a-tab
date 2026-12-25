@@ -12,6 +12,7 @@ out.mkdir(parents=True, exist_ok=True)
 docker_file = (root / "guest/image/Dockerfile").read_text()
 alpine = re.search(r"FROM alpine:(\S+)", docker_file)[1]
 doom = re.search(r"git checkout -q (\w+)", docker_file)[1]
+peanut = re.search(r"commit=(\w+)", docker_file)[1]
 kernel = re.search(r"VERSION=(\S+)", (root / "guest/kernel/build.sh").read_text())[1]
 APORTS = "https://gitlab.alpinelinux.org/alpine/aports/-"
 
@@ -106,7 +107,13 @@ The disk image and kernel contain the software below. The latest
 GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 
 - Linux {kernel}, GPL-2.0. Settings: `guest/kernel/kernel.config`.
-- [doomgeneric](https://github.com/ozkl/doomgeneric/tree/{doom}), GPL-2.0.
+- [doomgeneric](https://github.com/ozkl/doomgeneric/tree/{doom}), GPL-2.0. Changes: `guest/image/files/games/doom.patch` and `doom-x11.c`.
+- [Peanut-GB](https://github.com/deltabeard/Peanut-GB/tree/{peanut}) and its MiniGB APU, MIT.
+- Game Boy games:
+  [Libbet and the Magic Floor](https://github.com/pinobatch/libbet) by Damian Yerrick, Zlib;
+  [PostBot](https://github.com/MasterIV/PostBot) by Tobias Rojahn, MIT;
+  [Renegade Rush](https://github.com/QuinnPainter/Renegade-Rush) by quinnp, MIT;
+  [Tobu Tobu Girl](https://github.com/SimonLarsen/tobutobugirl) by Tangram Games, code MIT, art and music CC BY 4.0.
 - Alpine Linux {alpine} packages:
 
 | Package | Version | Licence | Alpine |
