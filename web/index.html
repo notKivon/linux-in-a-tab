@@ -91,8 +91,8 @@ body.typing { place-items: start center; }
 <main>
   <div id="screen">
     <canvas id="canvas" width="1024" height="768" tabindex="0" aria-label="Linux desktop"></canvas>
-    <div id="drop" hidden>Drop files to add them to the home folder</div>
-    <div id="message"><p id="text">Alpine Linux in your browser. Downloads about 47&nbsp;MB.</p><button id="again">Start</button></div>
+    <div id="drop" hidden>Drop files into your home folder</div>
+    <div id="message"><p id="text">Alpine Linux in your browser. 47&nbsp;MB&nbsp;download.</p><button id="again">Start</button></div>
   </div>
   <div id="keybar" hidden>
     <button data-key="Escape">Esc</button>
@@ -139,7 +139,7 @@ body.typing { place-items: start center; }
 </dialog>
 <dialog id="internet">
   <form method="dialog">
-    <label>Alpine packages work without a passcode. Other sites need one.
+    <label>Alpine packages work without a passcode. For other sites, ask this site’s owner for one.
       <input id="passcode" type="password" autocomplete="off" aria-label="Passcode"></label>
     <div><button value="" type="button" onclick="this.closest('dialog').close('')">Cancel</button><button value="yes">Save</button></div>
   </form>

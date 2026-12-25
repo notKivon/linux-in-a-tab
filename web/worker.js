@@ -402,7 +402,7 @@ const running = {
     if (!stopped) finish(() => store?.save([], null));
   },
   async backup() {
-    if (!store) return post('trouble', { text: 'Nothing is being saved, so there is nothing to back up.' });
+    if (!store) return post('trouble', { text: 'Backups need browser storage.' });
     nextSave = 0;
     await pause(100);
     await saving;
@@ -419,7 +419,7 @@ const running = {
     } catch (error) {
       store = saver;
       return post('trouble', {
-        text: error.reason === 'version' ? 'That backup is for a different version of the disk.'
+        text: error.reason === 'version' ? 'That backup needs a different disk image.'
           : 'That isn’t a disk backup.',
       });
     }

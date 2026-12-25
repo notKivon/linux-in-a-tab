@@ -2,9 +2,9 @@
 
 A RISC-V emulator written in Rust that boots a Linux desktop in your browser. Try it at [linux.11123334.xyz](https://linux.11123334.xyz).
 
-It has a file manager, text editor, web browser, terminal and games, including Doom with sound. Refreshing or closing the page doesn't lose anything: windows and programs are there when you come back.
+It has a file manager, text editor, web browser, terminal and games, including Doom with sound. Your browser saves the desktop and resumes it when you return.
 
-To run it on your own computer, build it, then:
+After building, run it locally with:
 
     ./start.sh
 
@@ -46,7 +46,7 @@ The first two run on every push. To run Linux without a browser and take screens
 
 Change the domain in `cloudflare.config.ts` first.
 
-Anyone can install Alpine packages. Other sites need a passcode, so that strangers can't use your Cloudflare account as a proxy. Type one of at least 12 characters after running:
+Anyone can install Alpine packages. Other sites need a passcode, to prevent proxy abuse. Run this, then enter at least 12 characters:
 
     read -rs CODE && echo "$CODE" | npx cf workers secrets update PASSCODE --worker linux-in-a-tab --type secret_text
 
@@ -71,7 +71,7 @@ The disk is split into 256 KB pieces that are downloaded as Linux reads them. `t
 
 Changes to the disk and memory are saved to IndexedDB as often as twice a second, less when a lot is changing.
 
-Linux gets a network card. The page ends each TCP connection and passes its contents to the relay over a WebSocket. HTTPS stays encrypted between Linux and the site.
+The page ends each TCP connection and passes its contents to the relay over a WebSocket. HTTPS stays encrypted between Linux and the site.
 
 ## Limits
 

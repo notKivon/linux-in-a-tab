@@ -55,7 +55,7 @@ const handlers = {
   },
   unsaved({ reason }) {
     warning = reason === 'failed'
-      ? 'Saving failed. New changes won’t be saved.'
+      ? 'Saving failed. Changes won’t be saved.'
       : 'Storage unavailable. Changes won’t be saved.';
     show('');
   },
@@ -252,7 +252,7 @@ addEventListener('drop', (event) => {
   $('drop').hidden = true;
   const items = [...event.dataTransfer.items].filter((item) => item.kind === 'file');
   if (items.some((item) => item.webkitGetAsEntry?.()?.isDirectory)) {
-    tell('Folders can’t be added. Zip them first.');
+    tell('Zip folders before adding them.');
   }
   addFiles(items.filter((item) => !item.webkitGetAsEntry?.()?.isDirectory)
     .map((item) => item.getAsFile()));
@@ -313,7 +313,7 @@ function setPasscode(passcode) {
   const socket = new WebSocket(url);
   let answer = 'The network is unavailable.';
   socket.onopen = () => socket.send(JSON.stringify({ host: 'example.com', port: 443, passcode, check: true }));
-  socket.onmessage = ({ data }) => { answer = data === 'open' ? 'All sites unlocked.' : `${data}.`; };
+  socket.onmessage = ({ data }) => { answer = data === 'open' ? 'Passcode accepted.' : `${data}.`; };
   socket.onclose = () => tell(answer);
 }
 $('full').hidden = !document.fullscreenEnabled;
