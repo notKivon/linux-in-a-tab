@@ -1,0 +1,26 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  instructions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/cache@v4
+        with:
+          path: build/riscv-tests
+          key: riscv-tests-${{ hashFiles('emulator/tests/*', 'guest/kernel/Dockerfile') }}
+      - name: Build the cross-compiler
+        if: hashFiles('build/riscv-tests/*.bin') == ''
+        run: docker build -q -t linux-emu-builder guest/kernel
+      - name: Interpreter
+        run: emulator/tests/run.sh
+      - name: Translated to WebAssembly
+        run: |
+          rustup target add wasm32-unknown-unknown
+          ./build.sh emulator
+          node tools/test-translation.mjs build/riscv-tests/*.bin

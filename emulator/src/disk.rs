@@ -38,13 +38,6 @@ impl Disk {
         }
     }
 
-    /// Lets the host ask again after a failed download.
-    pub fn retry(&mut self, index: usize) {
-        if index < self.asked.len() {
-            self.asked[index] = false;
-        }
-    }
-
     /// Checks that a range is present, and asks for it if it is not.
     pub fn ready(&mut self, at: usize, len: usize) -> bool {
         let mut ready = true;

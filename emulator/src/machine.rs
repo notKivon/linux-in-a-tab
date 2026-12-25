@@ -4,6 +4,7 @@ use crate::cpu::{CodeCache, Cpu, RAM_BASE};
 use crate::devices::Devices;
 use crate::devicetree::{self, Screen};
 use crate::disk::Disk;
+use crate::state::State;
 
 const KERNEL_AT: usize = 0x20_0000;
 const TICKS_PER_MS: f64 = 10_000.0;
@@ -34,6 +35,8 @@ impl Machine {
         let tree_at = (self.screen.offset - tree.len()) & !0xffff;
         self.ram[KERNEL_AT..KERNEL_AT + kernel.len()].copy_from_slice(kernel);
         self.ram[tree_at..tree_at + tree.len()].copy_from_slice(&tree);
+        self.cpu.ram_written(KERNEL_AT, kernel.len());
+        self.cpu.ram_written(tree_at, tree.len());
         self.cpu.pc = RAM_BASE + KERNEL_AT as u64;
         self.cpu.x[10] = 0;
         self.cpu.x[11] = RAM_BASE + tree_at as u64;
@@ -48,9 +51,27 @@ impl Machine {
 
     /// When the guest is idle, the uptime at which it next wants to run.
     pub fn idle_until(&self) -> Option<f64> {
-        let input = [self.dev.keyboard.due(), self.dev.mouse.due()];
+        let input = [self.dev.keyboard.due(), self.dev.mouse.due(), self.dev.sound.due()];
         let next = input.into_iter().flatten().fold(self.cpu.next_timer(), u64::min);
         self.cpu.waiting.then(|| next as f64 / TICKS_PER_MS)
+    }
+
+    /// Everything but the contents of RAM and the disk.
+    pub fn save(&mut self) -> Vec<u8> {
+        let mut s = State::save();
+        self.cpu.state(&mut s);
+        self.dev.state(&mut s);
+        s.data
+    }
+
+    /// Goes back to a saved state, once RAM is as it was. Returns whether the
+    /// state could be read; if not, the machine is of no use.
+    pub fn load(&mut self, data: Vec<u8>) -> bool {
+        let mut s = State::load(data);
+        self.cpu.state(&mut s);
+        self.dev.state(&mut s);
+        self.code.reset();
+        s.finished()
     }
 
     pub fn pixels(&self) -> &[u8] {

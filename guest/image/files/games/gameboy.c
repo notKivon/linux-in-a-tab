@@ -27,6 +27,7 @@ static struct gb_s gb;
 static uint8_t *rom, cart[0x20000];
 static size_t rom_size;
 static char save_path[600], games[64][512];
+static Cursor no_cursor;
 static int count, scroll, chosen, playing, unsaved, dsp = -1;
 static char problem[64];
 static long long frame, began, saved_at;
@@ -124,6 +125,7 @@ static void start(const char *path) {
     char title[300];
     snprintf(title, sizeof title, "%.*s", (int)(strlen(base(path)) - strlen(strrchr(base(path), '.'))), base(path));
     XStoreName(dpy, win, title);
+    XDefineCursor(dpy, win, no_cursor);
     open_sound();
 }
 
@@ -132,6 +134,7 @@ static void stop(void) {
     playing = 0, due = 0;
     if (dsp >= 0) close(dsp), dsp = -1;
     XStoreName(dpy, win, game.title);
+    XUndefineCursor(dpy, win);
     list();
     redraw();
 }
@@ -254,6 +257,8 @@ int main(int argc, char **argv) {
         image = XCreateImage(dpy, DefaultVisual(dpy, 0), DefaultDepth(dpy, 0), ZPixmap, 0, malloc(width * height * 4), width, height, 32, 0);
     }
     pixels = (uint32_t *)image->data;
+    Pixmap empty = XCreateBitmapFromData(dpy, win, "", 1, 1);
+    no_cursor = XCreatePixmapCursor(dpy, empty, empty, &(XColor){0}, &(XColor){0}, 0, 0);
     atexit(save_game);
     list();
     if (argc > 1) start(argv[1]);

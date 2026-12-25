@@ -16,7 +16,11 @@ if [ "$what" = desktop ] || [ "$what" = all ]; then
 fi
 if [ "$what" = emulator ] || [ "$what" = all ]; then
   cargo="$(command -v cargo || echo ~/.cargo/bin/cargo)"
-  RUSTFLAGS="-C target-feature=+simd128 -C strip=symbols" "$cargo" build --release --lib \
+  # Translated code is added to the function table, so that has to grow.
+  RUSTFLAGS="-C target-feature=+simd128 -C strip=symbols -C link-arg=--growable-table -C link-arg=--export-table" "$cargo" build --release --lib \
     --target wasm32-unknown-unknown --manifest-path emulator/Cargo.toml
   cp emulator/target/wasm32-unknown-unknown/release/emulator.wasm web/
+fi
+if [ "$what" = desktop ] || [ "$what" = all ]; then
+  node tools/record-chunks.mjs
 fi

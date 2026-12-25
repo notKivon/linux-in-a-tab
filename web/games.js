@@ -31,7 +31,7 @@ const GAMES = {
   nethack: {
     stick: ['KeyK', 'KeyJ', 'KeyH', 'KeyL'], corners: ['KeyY', 'KeyU', 'KeyB', 'KeyN'],
     actions: [['Pick up', 'Comma'], ['Search', 'KeyS'], ['Down', 'ShiftLeft', 'Period'], ['Up', 'ShiftLeft', 'Comma']],
-    extras: [['Items', 'KeyI'], ['Eat', 'KeyE'], ['Open', 'KeyO'], ['Space', 'Space'], ['Enter', 'Enter'], ['Esc', 'Escape']],
+    extras: [['Items', 'KeyI'], ['Eat', 'KeyE'], ['Open', 'KeyO'], ['Yes', 'KeyY'], ['Space', 'Space'], ['Esc', 'Escape']],
   },
   snake: { stick: ARROWS },
   solitaire: {},
@@ -270,8 +270,13 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
     if (game && !document.hidden && performance.now() - heard > 15000) change(last = '');
   }, 5000);
 
+  // Some games close and reopen their window as they start.
+  let gone;
   return ({ text }) => {
     heard = performance.now();
-    if (text !== last) change(last = text);
+    if (text === last) return;
+    clearTimeout(gone);
+    last = text;
+    gone = setTimeout(change, text ? 0 : 700, text);
   };
 }
