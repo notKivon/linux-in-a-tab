@@ -322,7 +322,7 @@ async function start({ canvas, persist, port }) {
     fill(frame);
     emu.frame_arrived();
     wake?.();
-  }, relay(url, () => passcode));
+  }, relay(url, () => passcode, (host, reason) => post('refused', { host, reason })));
 
   let resumed = false;
   if (store?.session) {

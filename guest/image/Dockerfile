@@ -33,15 +33,23 @@ RUN apk add --no-cache alpine-sdk ncurses-dev linux-headers lua5.4-dev groff cur
 COPY files/nethack.sh /
 RUN sh /nethack.sh
 
+FROM alpine:3.25 AS icewm
+RUN apk add --no-cache alpine-sdk curl alsa-lib-dev cmake fribidi-dev glib-dev imlib2-dev intltool libao-dev \
+    librsvg-dev libsm-dev libsndfile-dev libxcomposite-dev libxcursor-dev libxdamage-dev libxft-dev libxinerama-dev \
+    libxpm-dev libxrandr-dev libxres-dev markdown perl samurai
+COPY files/icewm.sh files/menu-scroll.patch /
+RUN sh /icewm.sh
+
 FROM alpine:3.25
 COPY --from=no-gl /no-gl.apk /
 COPY --from=nethack /nethack.apk /
-RUN apk add --no-cache --allow-untrusted /no-gl.apk /nethack.apk xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
-    icewm xterm xfe xfe-xfw xfe-xfi xcalc xclock xeyes font-terminus font-dejavu font-misc-misc font-adobe-100dpi \
+COPY --from=icewm /icewm.apk /
+RUN apk add --no-cache --allow-untrusted /no-gl.apk /nethack.apk /icewm.apk xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
+    xterm xfe xfe-xfw xfe-xfi xcalc xclock xeyes font-terminus font-dejavu font-misc-misc font-adobe-100dpi \
     htop fastfetch nano less python3 lua5.4 tcc tcc-dev musl-dev \
     dillo curl mpg123 alsa-lib \
     brogue gnuchess libxft freedoom ncurses-terminfo \
- && rm /no-gl.apk /nethack.apk && ! find / -xdev -name 'libLLVM*' | grep .
+ && rm /no-gl.apk /nethack.apk /icewm.apk && ! find / -xdev -name 'libLLVM*' | grep .
 COPY --from=programs /games/ /usr/bin/
 COPY --from=programs ["/gb/", "/root/Game Boy/"]
 COPY files/inittab /etc/inittab
@@ -73,6 +81,10 @@ RUN for p in xterm xfe xfw xcalc xclock xeyes htop fastfetch dillo download mpg1
       2048 active-window brogue chess doom-engine gameboy gnuchess mines nethack snake solitaire tetris; do \
       command -v $p >/dev/null || { echo "missing: $p"; exit 1; }; done; \
     test -f /usr/share/games/doom/freedoom1.wad && test -f /usr/share/games/doom/freedoom2.wad
+# Or an icon.
+RUN for i in $(sed -nE 's/^(prog|menu) "[^"]*" ([^ ]+).*/\2/p' /etc/icewm/menu /etc/icewm/toolbar; sed 's/.*: //' /etc/icewm/winoptions); do \
+      find /usr/share/icewm/icons /usr/share/icons /usr/share/pixmaps -name "${i}_16x16.*" -o -name "$i.png" | grep -q . \
+        || { echo "no icon: $i"; exit 1; }; done
 # Nor may a program need something from OpenGL that the stand-in lacks.
 RUN for p in xfe xfw xfi dillo Xorg; do \
       ldd "$(command -v $p || echo /usr/libexec/$p)" 2>&1 | grep -iE "error|not found" && exit 1; done; true

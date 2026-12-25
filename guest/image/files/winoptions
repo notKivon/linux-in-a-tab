@@ -9,5 +9,5 @@ Solitaire.icon: solitaire
 Tetris.icon: tetris
 nethack.icon: nethack
 XEyes.icon: xeyes
-XCalc.icon: app
-XClock.icon: pref
+XCalc.icon: calculator
+XClock.icon: clock

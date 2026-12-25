@@ -1,0 +1,25 @@
+/* XPM */
+static char *clock[] = {
+"16 16 5 1",
+"  c None",
+"K c #000000",
+"a c #0000A0",
+"b c #FFFFFF",
+"c c #808080",
+"     KKKKKK     ",
+"    KaaaaaaK    ",
+"  KKaaKKKKaaKK  ",
+"  KaKKbccbKKaK  ",
+" KaKbbbKbbbbKaK ",
+"KaaKbbbKbbbbKaaK",
+"KaKbbbbKbbbbbKaK",
+"KaKcbbbKbbbbcKaK",
+"KaKcbbbKKKKbcKaK",
+"KaKbbbbbbbbbbKaK",
+"KaaKbbbbbbbbKaaK",
+" KaKbbbbbbbbKaK ",
+"  KaKKbccbKKaK  ",
+"  KKaaKKKKaaKK  ",
+"    KaaaaaaK    ",
+"     KKKKKK     "
+};
