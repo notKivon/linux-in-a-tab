@@ -1,6 +1,7 @@
 //! The functions that the web worker calls.
 
 use crate::disk::{BLOCK, CHUNK};
+use crate::cpu::PIECE;
 use crate::machine::Machine;
 use crate::virtio::POINTER_MAX;
 
@@ -12,6 +13,7 @@ struct Web {
     /// Holds whatever is being passed to or from JavaScript.
     buffer: Vec<u8>,
     blocks: Vec<u32>,
+    pieces: Vec<u32>,
 }
 
 static mut WEB: Option<Web> = None;
@@ -33,6 +35,7 @@ pub extern "C" fn create(ram_mb: usize, width: u32, height: u32, disk_size: usiz
             dirty: (0, 0),
             buffer: Vec::new(),
             blocks: Vec::new(),
+            pieces: Vec::new(),
         });
     }
 }
@@ -52,6 +55,61 @@ pub extern "C" fn load_kernel(kernel_len: usize, command_line_len: usize) {
     let (kernel, rest) = w.buffer.split_at(kernel_len);
     let (line, seed) = rest.split_at(command_line_len);
     w.machine.load_kernel(kernel, core::str::from_utf8(line).unwrap_or(""), seed);
+}
+
+/// Turns translation on. Pages are translated once the interpreter has run
+/// `threshold` halfwords in them, and functions go in the table from `first`.
+#[no_mangle]
+pub extern "C" fn set_translation(threshold: u32, first: u32, tail_calls: bool) {
+    web().machine.cpu.tail_calls = tail_calls;
+    let code = &mut web().machine.code;
+    code.threshold = threshold as i64;
+    code.table.next = first;
+}
+
+/// The next place in the function table that is no longer used, or -1.
+#[no_mangle]
+pub extern "C" fn dropped_function() -> i32 {
+    web().machine.code.table.release().map_or(-1, |f| f as i32)
+}
+
+#[no_mangle]
+pub extern "C" fn ram() -> *mut u8 {
+    web().machine.ram.as_mut_ptr()
+}
+
+/// Copies the state of the machine, apart from RAM, to the buffer.
+#[no_mangle]
+pub extern "C" fn save_state() -> usize {
+    let w = web();
+    w.buffer = w.machine.save();
+    w.buffer.len()
+}
+
+/// Takes a state from the buffer. RAM must be filled in first.
+#[no_mangle]
+pub extern "C" fn load_state() -> bool {
+    let w = web();
+    let data = core::mem::take(&mut w.buffer);
+    w.machine.load(data)
+}
+
+/// Returns how many pieces of RAM may have changed since the last call.
+#[no_mangle]
+pub extern "C" fn take_dirty() -> usize {
+    let w = web();
+    w.pieces = w.machine.cpu.take_dirty();
+    w.pieces.len()
+}
+
+/// The number of a changed piece, or -1 - number if it is all zeros.
+#[no_mangle]
+pub extern "C" fn dirty_piece(i: usize) -> i32 {
+    let w = web();
+    let index = w.pieces[i] as usize;
+    let end = ((index + 1) * PIECE).min(w.machine.ram.len());
+    let zero = w.machine.ram[index * PIECE..end].chunks(8).all(|c| c == [0; 8]);
+    if zero { -1 - index as i32 } else { index as i32 }
 }
 
 /// Returns the uptime to wake at if the guest is idle, 0 if it is busy, -1 if
@@ -75,16 +133,16 @@ pub extern "C" fn executed() -> f64 {
     web().machine.cpu.executed as f64
 }
 
+/// How much of that was translated code.
+#[no_mangle]
+pub extern "C" fn translated() -> f64 {
+    web().machine.cpu.translated_total as f64
+}
+
 /// The next chunk of disk to download, or -1.
 #[no_mangle]
 pub extern "C" fn wanted_chunk() -> i32 {
     web().machine.dev.disk.wanted.pop().map_or(-1, |c| c as i32)
-}
-
-#[no_mangle]
-pub extern "C" fn chunk_failed(index: usize) {
-    web().machine.dev.disk.retry(index);
-    web().machine.dev.block.retry = true;
 }
 
 /// Takes a chunk of disk from the buffer.
@@ -195,4 +253,74 @@ pub extern "C" fn buffer_at() -> *const u8 {
 pub extern "C" fn serial_input() {
     let w = web();
     w.machine.dev.uart.input.extend(&w.buffer);
+}
+
+/// Moves a network frame from the guest to the buffer. Returns its length, or
+/// 0 if there is none.
+#[no_mangle]
+pub extern "C" fn frame_sent() -> usize {
+    let w = web();
+    let Some(frame) = w.machine.dev.net.sent.pop_front() else { return 0 };
+    w.buffer = frame;
+    w.buffer.len()
+}
+
+/// Sends the buffer to the guest as a network frame.
+#[no_mangle]
+pub extern "C" fn frame_arrived() {
+    let w = web();
+    w.machine.dev.net.arrived.push_back(core::mem::take(&mut w.buffer));
+}
+
+/// Moves a message from the guest to the buffer. Returns its length, or 0.
+#[no_mangle]
+pub extern "C" fn bridge_output() -> usize {
+    let w = web();
+    let Some(message) = w.machine.dev.bridge.message() else { return 0 };
+    w.buffer = message;
+    w.buffer.len()
+}
+
+/// Sends the buffer to the guest's end of the bridge.
+#[no_mangle]
+pub extern "C" fn bridge_input() {
+    let w = web();
+    w.machine.dev.bridge.input.extend(&w.buffer);
+}
+
+/// How many bytes the guest has yet to take from the bridge.
+#[no_mangle]
+pub extern "C" fn bridge_waiting() -> usize {
+    web().machine.dev.bridge.input.len()
+}
+
+/// Moves sound to the buffer, as 16-bit stereo. Returns its length in bytes.
+#[no_mangle]
+pub extern "C" fn sound_output() -> usize {
+    let w = web();
+    if w.machine.dev.sound.output.is_empty() {
+        return 0;
+    }
+    w.buffer = core::mem::take(&mut w.machine.dev.sound.output);
+    w.buffer.len()
+}
+
+#[no_mangle]
+pub extern "C" fn sound_rate() -> u32 {
+    web().machine.dev.sound.rate
+}
+
+/// Runs an instruction test: loads the buffer at the start of RAM.
+#[no_mangle]
+pub extern "C" fn load_test() {
+    let w = web();
+    w.machine.ram[..w.buffer.len()].copy_from_slice(&w.buffer);
+    w.machine.cpu.pc = crate::cpu::RAM_BASE;
+    w.machine.dev.power_off = false;
+}
+
+/// What a test that has ended reported: 0 if it passed.
+#[no_mangle]
+pub extern "C" fn test_result() -> u32 {
+    web().machine.cpu.x[9] as u32
 }

@@ -1,20 +1,24 @@
 //! An RV64GC processor with supervisor and user modes and Sv39 paging.
 //!
 //! There is no machine mode: firmware calls (SBI) are answered by the
-//! emulator. This file and `decode.rs` stay in plain safe Rust with no
-//! dependencies, so that they can be tried with Rattle's Rust dialect.
+//! emulator. Busy code is translated to WebAssembly by `jit.rs`; the
+//! interpreter here runs the rest, and everything when built natively.
 
 use crate::decode::{decode, Insn, Op, PAGE_END, UNDECODED};
 use crate::devices::Devices;
 use crate::fpu;
+use crate::jit;
+use crate::state::State;
 
 pub const RAM_BASE: u64 = 0x8000_0000;
 
 /// Slots in a decoded page: one per halfword, and one to mark the end.
-const SLOTS: usize = 2049;
+pub const SLOTS: usize = 2049;
 /// Decoded pages kept at once (about 16 KB each).
 const POOL_PAGES: usize = 3000;
 const TLB_SIZE: usize = 256;
+/// Snapshots save RAM in pieces of this many bytes.
+pub const PIECE: usize = 16384;
 
 pub struct Trap {
     pub cause: u64,
@@ -31,12 +35,16 @@ enum Access {
 }
 
 #[derive(Clone, Copy)]
+#[repr(C)]
 struct TlbEntry {
     /// Virtual page address, or all ones when empty.
     tag: u64,
     /// Added to a virtual address to give an offset into RAM.
     add: u64,
 }
+
+/// Marks, in `Insn::rd`, a slot that is jumped to from elsewhere.
+pub const ENTRY: u8 = 128;
 
 const EMPTY: TlbEntry = TlbEntry { tag: !0, add: 0 };
 
@@ -88,10 +96,54 @@ pub struct Cpu {
     read_tlb: Tlb,
     write_tlb: Tlb,
     exec_tlb: Tlb,
+    jumps: Vec<Jump>,
+    /// Changes whenever remembered jumps may have become wrong.
+    epoch: u32,
     /// For each page of RAM, whether its decoded copy is current.
     has_code: Vec<bool>,
     /// Pages written to since they were decoded.
     stale: Vec<u32>,
+    /// Pieces of RAM that may have changed since the last snapshot.
+    dirty: Vec<bool>,
+    /// How translated code ended, and the trap if it ended with one.
+    jit_status: u32,
+    jit_trap: Trap,
+    /// Halfwords run by translated code in the current chunk.
+    translated: i64,
+    /// Whether the browser lets functions end by calling another.
+    pub tail_calls: bool,
+    /// Halfwords run by translated code since the start.
+    pub translated_total: u64,
+}
+
+/// Remembers which translated function runs the code at an address.
+#[derive(Clone, Copy)]
+#[repr(C)]
+struct Jump {
+    /// The address, plus one in user mode.
+    tag: u64,
+    place: u32,
+    /// The block in the low half, and in the high half the `epoch` in which
+    /// this was true.
+    block: u32,
+}
+
+pub const JUMPS: usize = 4096;
+
+/// Where translated code finds things in WebAssembly's memory.
+pub struct Layout {
+    pub jumps: u32,
+    pub epoch: u32,
+    pub tail_calls: bool,
+    pub x: u32,
+    pub f: u32,
+    pub pc: u32,
+    pub sstatus: u32,
+    pub fcsr: u32,
+    pub status: u32,
+    pub read_tlb: u32,
+    pub write_tlb: u32,
+    pub ram: u32,
 }
 
 /// Decoded instructions, kept apart from `Cpu` so both can be borrowed.
@@ -100,17 +152,55 @@ pub struct CodeCache {
     /// For each page of RAM, its index in `slots` plus one.
     page_of: Vec<u32>,
     used: usize,
+    /// For each decoded page, the work the interpreter has done in it, how much
+    /// is worth translating it for, and its functions in the table.
+    heat: Vec<(i64, i64, Vec<u32>)>,
+    /// Translate a page after this many halfwords. Zero turns it off.
+    pub threshold: i64,
+    pub table: Table,
+}
+
+/// Places in WebAssembly's function table.
+#[derive(Default)]
+pub struct Table {
+    pub next: u32,
+    free: Vec<u32>,
+    /// Functions no longer used, which the host has yet to let go of.
+    dropped: Vec<u32>,
+}
+
+impl Table {
+    fn take(&mut self) -> u32 {
+        self.free.pop().unwrap_or_else(|| {
+            self.next += 1;
+            self.next - 1
+        })
+    }
+
+    /// Hands a place over to be emptied, after which it can be used again.
+    pub fn release(&mut self) -> Option<u32> {
+        let place = self.dropped.pop()?;
+        self.free.push(place);
+        Some(place)
+    }
 }
 
 impl CodeCache {
     pub fn new(ram_size: usize) -> Self {
-        CodeCache { slots: Vec::new(), page_of: vec![0; ram_size >> 12], used: 0 }
+        CodeCache {
+            slots: Vec::new(),
+            page_of: vec![0; ram_size >> 12],
+            used: 0,
+            heat: Vec::new(),
+            threshold: 0,
+            table: Table::default(),
+        }
     }
 
-    fn find(&mut self, page: usize) -> usize {
+    fn find(&mut self, page: usize) -> (usize, bool) {
         let known = self.page_of[page] as usize;
         if known != 0 {
-            return known - 1;
+            return (known - 1, false);
         }
         if self.used == POOL_PAGES {
             self.page_of.fill(0);
@@ -120,17 +210,123 @@ impl CodeCache {
         self.used += 1;
         if self.slots.len() < self.used * SLOTS {
             self.slots.resize(self.used * SLOTS, UNDECODED);
+            self.heat.resize_with(self.used, Default::default);
         }
         self.clear(index);
         self.page_of[page] = self.used as u32;
-        index
+        (index, true)
     }
 
     fn clear(&mut self, index: usize) {
         let start = index * SLOTS;
         self.slots[start..start + SLOTS - 1].fill(UNDECODED);
         self.slots[start + SLOTS - 1] = PAGE_END;
+        let functions = core::mem::take(&mut self.heat[index].2);
+        self.heat[index].0 = 0;
+        self.heat[index].1 = self.threshold;
+        self.table.dropped.extend(functions);
     }
+
+    /// Forgets everything, as when RAM is replaced.
+    pub fn reset(&mut self) {
+        for index in 0..self.used {
+            self.clear(index);
+        }
+        self.page_of.fill(0);
+        self.used = 0;
+    }
+
+    /// Counts work done by the interpreter, and translates the page if it has
+    /// become busy.
+    fn warm(&mut self, index: usize, page: usize, work: i64, ram: &[u8], at: impl Fn() -> Layout) -> bool {
+        let heat = &mut self.heat[index];
+        heat.0 += work;
+        if heat.0 < heat.1 || self.threshold == 0 {
+            return false;
+        }
+        // Code found later costs another translation, so ask for more each time.
+        heat.0 = 0;
+        heat.1 *= 2;
+        let start = index * SLOTS;
+        let slots = &mut self.slots[start..start + SLOTS];
+        let code = &ram[page << 12..(page + 1) << 12];
+        let table = &mut self.table;
+        let mut places = Vec::new();
+        let translation = jit::translate(slots, code, &at(), |n| {
+            places = (0..n).map(|_| table.take()).collect();
+            places.clone()
+        });
+        let Some(t) = translation else { return false };
+        if !install(&t.module, table.next) {
+            self.table.free.extend(places);
+            return false;
+        }
+        for (slot, place, block) in t.entries {
+            slots[slot] = Insn {
+                op: Op::Jit, rd: block as u8, rs1: (block >> 8) as u8, rs2: 0, imm: place as i32,
+            };
+        }
+        let old = core::mem::replace(&mut self.heat[index].2, places);
+        self.table.dropped.extend(old);
+        true
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn install(module: &[u8], table_size: u32) -> bool {
+    #[link(wasm_import_module = "host")]
+    extern "C" {
+        /// Compiles a module, having made the table at least `size` long.
+        fn install(module: *const u8, len: usize, size: u32) -> u32;
+    }
+    unsafe { install(module.as_ptr(), module.len(), table_size) != 0 }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn install(_module: &[u8], _table_size: u32) -> bool {
+    false
+}
+
+/// Runs translated code, which leaves `cpu.pc` where to go on from. Returns
+/// what is left of the budget.
+#[cfg(target_arch = "wasm32")]
+fn enter(
+    cpu: &mut Cpu, ram: &mut [u8], dev: &mut Devices, place: i32, block: u32, base: u64,
+    budget: i64,
+) -> i64 {
+    let set = cpu.set as u32 * 16;
+    // Remember the way here, for the next jump from translated code.
+    let at = cpu.pc >> 1 & (JUMPS as u64 - 1);
+    let user = (cpu.set == 0) as u64;
+    cpu.jumps[at as usize] =
+        Jump { tag: cpu.pc | user, place: place as u32, block: block | cpu.epoch << 16 };
+    unsafe {
+        jit::helpers::RAM = (ram.as_mut_ptr(), ram.len());
+        jit::helpers::DEVICES = dev;
+        jit::helpers::CPU = cpu;
+        // In WebAssembly a function pointer is a place in the table.
+        let function: jit::Entry = core::mem::transmute(place as usize);
+        let mut left = function(block, base, budget as i32, set);
+        // Go straight on to the next function for as long as it is known.
+        let cpu = &raw mut *cpu;
+        while left > 0 && (*cpu).jit_status == 0 && !(*cpu).stop {
+            let pc = (*cpu).pc;
+            let jump = (&(*cpu).jumps)[pc as usize >> 1 & (JUMPS - 1)];
+            if jump.tag != pc | user || jump.block >> 16 != (*cpu).epoch {
+                break;
+            }
+            let function: jit::Entry = core::mem::transmute(jump.place as usize);
+            left = function(jump.block & 0xffff, pc & !0xfff, left, set);
+        }
+        left as i64
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn enter(
+    _: &mut Cpu, _: &mut [u8], _: &mut Devices, _: i32, _: u32, _: u64, _: i64,
+) -> i64 {
+    unreachable!("translated code only exists in WebAssembly")
 }
 
 fn read_ram(ram: &[u8], at: usize, size: usize) -> u64 {
@@ -180,9 +376,100 @@ impl Cpu {
             read_tlb: [EMPTY; TLB_SIZE * 3],
             write_tlb: [EMPTY; TLB_SIZE * 3],
             exec_tlb: [EMPTY; TLB_SIZE * 3],
+            jumps: vec![Jump { tag: !0, place: 0, block: 0 }; JUMPS],
+            epoch: 1,
             has_code: vec![false; ram_size >> 12],
             stale: Vec::new(),
+            dirty: vec![false; ram_size.div_ceil(PIECE)],
+            jit_status: 0,
+            jit_trap: Trap { cause: 0, tval: 0 },
+            translated: 0,
+            tail_calls: false,
+            translated_total: 0,
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn layout(&self, ram: *const u8) -> Layout {
+        macro_rules! at {
+            ($field:ident) => {
+                &raw const self.$field as usize as u32
+            };
+        }
+        Layout {
+            jumps: self.jumps.as_ptr() as usize as u32,
+            epoch: at!(epoch),
+            tail_calls: self.tail_calls,
+            x: at!(x),
+            f: at!(f),
+            pc: at!(pc),
+            sstatus: at!(sstatus),
+            fcsr: at!(fcsr),
+            status: at!(jit_status),
+            read_tlb: at!(read_tlb),
+            write_tlb: at!(write_tlb),
+            ram: ram as usize as u32,
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn layout(&self, _ram: *const u8) -> Layout {
+        unreachable!("translated code only exists in WebAssembly")
+    }
+
+    pub fn set_jit_trap(&mut self, trap: Trap) {
+        self.jit_status = jit::TRAP;
+        self.jit_trap = trap;
+    }
+
+    /// Tells translated code how to go on after a helper.
+    pub fn jit_result(&mut self, result: Res<()>) -> u32 {
+        if let Err(trap) = result {
+            self.set_jit_trap(trap);
+            jit::TRAP
+        } else if self.stop {
+            jit::STOP
+        } else {
+            0
+        }
+    }
+
+    /// Saves or loads everything but the caches.
+    pub fn state(&mut self, s: &mut State) {
+        for v in self.x.iter_mut().chain(self.f.iter_mut()) {
+            s.u64(v);
+        }
+        for v in [
+            &mut self.pc, &mut self.sstatus, &mut self.sie, &mut self.stvec, &mut self.sscratch,
+            &mut self.sepc, &mut self.scause, &mut self.stval, &mut self.satp, &mut self.stimecmp,
+            &mut self.scounteren, &mut self.senvcfg, &mut self.reservation, &mut self.time,
+            &mut self.executed, &mut self.slice_start,
+        ] {
+            s.u64(v);
+        }
+        s.u32(&mut self.fcsr);
+        s.bool(&mut self.supervisor);
+        s.bool(&mut self.soft_pending);
+        s.bool(&mut self.waiting);
+        if s.loading() {
+            self.update_set();
+            self.flush_tlb();
+            self.has_code.fill(false);
+            self.stale.clear();
+        }
+    }
+
+    /// Takes the list of pieces of RAM that may have changed.
+    pub fn take_dirty(&mut self) -> Vec<u32> {
+        // A page is only noticed when it enters the write TLB, so empty that.
+        self.write_tlb.fill(EMPTY);
+        let mut list = Vec::new();
+        for (i, dirty) in self.dirty.iter_mut().enumerate() {
+            if core::mem::take(dirty) {
+                list.push(i as u32);
+            }
+        }
+        list
     }
 
     pub fn set_time(&mut self, ticks: u64) {
@@ -193,7 +480,7 @@ impl Cpu {
     /// Between host updates, time creeps forward with the code executed. The
     /// rate is deliberately slow so that it never overtakes the real clock.
     pub fn now(&self) -> u64 {
-        self.time + ((self.executed - self.slice_start) >> 6)
+        self.time + ((self.executed - self.slice_start) >> 9)
     }
 
     pub fn next_timer(&self) -> u64 {
@@ -211,6 +498,7 @@ impl Cpu {
     }
 
     fn note_write(&mut self, page: usize) {
+        self.dirty[page / (PIECE >> 12)] = true;
         if self.has_code[page] {
             self.has_code[page] = false;
             self.stale.push(page as u32);
@@ -218,13 +506,23 @@ impl Cpu {
         }
     }
 
+    fn forget_jumps(&mut self) {
+        self.epoch += 1;
+        if self.epoch == 1 << 16 {
+            self.epoch = 1;
+            self.jumps.fill(Jump { tag: !0, place: 0, block: 0 });
+        }
+    }
+
     fn flush_tlb(&mut self) {
+        self.forget_jumps();
         self.read_tlb.fill(EMPTY);
         self.write_tlb.fill(EMPTY);
         self.exec_tlb.fill(EMPTY);
     }
 
     fn flush_address(&mut self, va: u64) {
+        self.forget_jumps();
         let slot = (va >> 12) as usize & (TLB_SIZE - 1);
         for set in 0..3 {
             let at = set * TLB_SIZE + slot;
@@ -316,7 +614,7 @@ impl Cpu {
     }
 
     /// Walks the page tables.
-    fn translate(&self, ram: &mut [u8], va: u64, access: Access) -> Res<u64> {
+    fn translate(&mut self, ram: &mut [u8], va: u64, access: Access) -> Res<u64> {
         if self.satp >> 60 == 0 {
             return Ok(va);
         }
@@ -360,13 +658,14 @@ impl Cpu {
             let used = pte | 0x40 | if access == Access::Write { 0x80 } else { 0 };
             if used != pte {
                 write_ram(ram, at, 8, used);
+                self.dirty[at / PIECE] = true;
             }
             return Ok(base | (va & offset_mask));
         }
         Err(Self::page_fault(va, access))
     }
 
-    fn load_slow(&mut self, ram: &mut [u8], dev: &mut Devices, va: u64, size: usize) -> Res<u64> {
+    pub fn load_slow(&mut self, ram: &mut [u8], dev: &mut Devices, va: u64, size: usize) -> Res<u64> {
         if (va & 0xfff) as usize + size > 4096 {
             let mut value = 0;
             for i in 0..size {
@@ -385,7 +684,7 @@ impl Cpu {
         dev.load(pa, size).ok_or(Self::access_fault(va, Access::Read))
     }
 
-    fn store_slow(
+    pub fn store_slow(
         &mut self, ram: &mut [u8], dev: &mut Devices, va: u64, size: usize, value: u64,
     ) -> Res<()> {
         if (va & 0xfff) as usize + size > 4096 {
@@ -436,7 +735,7 @@ impl Cpu {
                 return;
             }
             // Look at the timer regularly, even in a long uninterrupted run.
-            let chunk = left.min(8192);
+            let chunk = left.min(16384);
             let used = self.run_chunk(code, ram, dev, chunk);
             left -= used;
         }
@@ -451,16 +750,30 @@ impl Cpu {
             while let Some(page) = self.stale.pop() {
                 let index = code.page_of[page as usize];
                 if index != 0 {
+                    self.forget_jumps();
                     code.clear(index as usize - 1);
                 }
             }
             let before = left;
             let result = match self.fetch_page(ram, self.pc) {
                 Ok(page) => {
-                    let start = code.find(page) * SLOTS;
+                    let (index, new) = code.find(page);
+                    if new {
+                        self.forget_jumps();
+                    }
+                    let start = index * SLOTS;
                     let slots: &mut [Insn; SLOTS] =
                         (&mut code.slots[start..start + SLOTS]).try_into().unwrap();
-                    self.run_page(slots, page, ram, dev, &mut left)
+                    self.translated = 0;
+                    let result = self.run_page(slots, page, ram, dev, &mut left);
+                    let work = before - left - self.translated;
+                    self.translated_total += self.translated as u64;
+                    if work > 0 {
+                        if code.warm(index, page, work, ram, || self.layout(ram.as_ptr())) {
+                            self.forget_jumps();
+                        }
+                    }
+                    result
                 }
                 Err(trap) => Err(trap),
             };
@@ -475,6 +788,7 @@ impl Cpu {
             for page in core::mem::take(&mut self.stale) {
                 let index = code.page_of[page as usize];
                 if index != 0 {
+                    self.forget_jumps();
                     code.clear(index as usize - 1);
                 }
             }
@@ -508,6 +822,11 @@ impl Cpu {
         // Where the current straight run of code began.
         let mut run_start = idx;
         let mut budget = *left;
+        // Set when translated code cannot carry out the next instruction.
+        let mut single = false;
+        if slots[idx].op as u8 > Op::Jit as u8 {
+            slots[idx].rd |= ENTRY;
+        }
 
         macro_rules! pc {
             () => {
@@ -536,10 +855,38 @@ impl Cpu {
                 leave!(pc!(), Ok(()));
             }
             let mut d = slots[idx];
-            if d.op == Op::Undecoded {
+            if d.op as u8 <= Op::Jit as u8 {
+                if d.op == Op::Jit && !single {
+                    budget -= idx as i64 - run_start as i64;
+                    run_start = idx;
+                    if budget <= 0 {
+                        leave!(pc!(), Ok(()));
+                    }
+                    let block = d.rd as u32 | (d.rs1 as u32) << 8;
+                    self.pc = pc!();
+                    let after = enter(self, ram, dev, d.imm, block, base, budget);
+                    self.translated += budget - after;
+                    budget = after;
+                    let status = core::mem::take(&mut self.jit_status);
+                    let target = self.pc;
+                    if status == jit::TRAP {
+                        let trap = Trap { ..self.jit_trap };
+                        leave!(target, Err(trap));
+                    }
+                    let offset = target.wrapping_sub(base);
+                    if self.stop || budget <= 0 || offset >= 4096 {
+                        leave!(target, Ok(()));
+                    }
+                    single = status == jit::BAIL;
+                    idx = offset as usize >> 1;
+                    run_start = idx;
+                    continue;
+                }
+                single = false;
+                let translated = d.op == Op::Jit;
                 let (insn, keep) = check!(self.fetch(ram, page, idx, pc!()));
                 d = insn;
-                if keep {
+                if keep && !translated {
                     if !self.has_code[page] {
                         // Make the next write to this page take the slow path.
                         self.has_code[page] = true;
@@ -631,7 +978,7 @@ impl Cpu {
             }
 
             match d.op {
-                Op::Undecoded => {}
+                Op::Undecoded | Op::Jit => {}
                 Op::PageEnd => leave!(pc!(), Ok(())),
                 Op::Illegal => leave!(pc!(), Err(Trap { cause: 2, tval: d.imm as u32 as u64 })),
 
@@ -649,6 +996,9 @@ impl Cpu {
                     if offset < 4096 && budget > 0 {
                         idx = offset as usize >> 1;
                         run_start = idx;
+                        if slots[idx].op as u8 > Op::Jit as u8 {
+                            slots[idx].rd |= ENTRY;
+                        }
                         continue;
                     }
                     idx = run_start;
@@ -789,7 +1139,7 @@ impl Cpu {
         }
     }
 
-    fn atomic(&mut self, ram: &mut [u8], dev: &mut Devices, d: Insn) -> Res<()> {
+    pub fn atomic(&mut self, ram: &mut [u8], dev: &mut Devices, d: Insn) -> Res<()> {
         let raw = d.imm as u32;
         let size = if raw >> 12 & 1 == 0 { 4 } else { 8 };
         let va = self.x[(d.rs1 & 31) as usize];
@@ -1058,7 +1408,7 @@ impl Cpu {
     }
 
     /// Runs a floating-point instruction. Returns false if it is not valid.
-    fn float(&mut self, w: u32) -> bool {
+    pub fn float(&mut self, w: u32) -> bool {
         let rd = (w >> 7 & 31) as usize;
         let rs1 = (w >> 15 & 31) as usize;
         let rs2 = (w >> 20 & 31) as usize;

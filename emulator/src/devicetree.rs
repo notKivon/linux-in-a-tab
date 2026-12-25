@@ -1,7 +1,7 @@
 //! Builds the device tree, which tells Linux what hardware it has.
 
 use crate::cpu::RAM_BASE;
-use crate::devices::{PLIC, RTC, UART, UART_IRQ, VIRTIO, VIRTIO_IRQ};
+use crate::devices::{PLIC, RTC, UART, UART_IRQ, VIRTIO, VIRTIO_COUNT, VIRTIO_IRQ};
 
 #[derive(Default)]
 struct Tree {
@@ -146,7 +146,7 @@ pub fn build(ram_size: usize, screen: &Screen, command_line: &str, seed: &[u8]) 
                 t.cells("interrupt-parent", &[PLIC_ID]);
                 t.cells("interrupts", &[UART_IRQ]);
             });
-            for i in 0..3 {
+            for i in 0..VIRTIO_COUNT {
                 let start = VIRTIO + i as u64 * 0x1000;
                 t.node(&format!("virtio_mmio@{start:x}"), |t| {
                     t.text("compatible", "virtio,mmio");

@@ -2,6 +2,8 @@
 
 use crate::cpu::Cpu;
 use crate::disk::Disk;
+use crate::media::{Bridge, Net, Sound};
+use crate::state::State;
 use crate::virtio::{Block, Input};
 
 pub const PLIC: u64 = 0x0c00_0000;
@@ -10,8 +12,10 @@ pub const UART: u64 = 0x1000_0000;
 pub const VIRTIO: u64 = 0x1000_1000;
 
 pub const UART_IRQ: u32 = 10;
-/// The disk, keyboard and mouse use interrupts 1, 2 and 3.
+/// The virtio devices use interrupts from this one up, in the order of `load`.
 pub const VIRTIO_IRQ: u32 = 1;
+pub const VIRTIO_COUNT: u32 = 6;
+const VIRTIO_END: u64 = VIRTIO + VIRTIO_COUNT as u64 * 0x1000;
 
 pub struct Devices {
     pub plic: Plic,
@@ -19,6 +23,9 @@ pub struct Devices {
     pub block: Block,
     pub keyboard: Input,
     pub mouse: Input,
+    pub net: Net,
+    pub bridge: Bridge,
+    pub sound: Sound,
     pub disk: Disk,
     /// Nanoseconds since 1970, for the real-time clock.
     pub wall_clock: u64,
@@ -35,6 +42,9 @@ impl Devices {
             block: Block::new(disk.size()),
             keyboard: Input::keyboard(),
             mouse: Input::mouse(),
+            net: Net::new(),
+            bridge: Bridge::new(),
+            sound: Sound::new(),
             disk,
             wall_clock: 0,
             rtc_high: 0,
@@ -52,13 +62,20 @@ impl Devices {
         self.block.service(ram, cpu, &mut self.disk);
         self.keyboard.service(ram, cpu);
         self.mouse.service(ram, cpu);
+        self.net.service(ram, cpu);
+        self.bridge.service(ram, cpu);
+        self.sound.service(ram, cpu);
         self.update_lines();
     }
 
     fn update_lines(&mut self) {
-        self.plic.line(VIRTIO_IRQ, self.block.queue.interrupt != 0);
-        self.plic.line(VIRTIO_IRQ + 1, self.keyboard.events.interrupt != 0);
-        self.plic.line(VIRTIO_IRQ + 2, self.mouse.events.interrupt != 0);
+        let lines = [
+            &self.block.queue, &self.keyboard.events, &self.mouse.events, &self.net.line,
+            &self.bridge.line, &self.sound.line,
+        ];
+        for (i, line) in lines.into_iter().enumerate() {
+            self.plic.line(VIRTIO_IRQ + i as u32, line.interrupt != 0);
+        }
         self.plic.line(UART_IRQ, self.uart.interrupt() != 1);
     }
 
@@ -75,12 +92,15 @@ impl Devices {
                 4 => self.rtc_high as u64,
                 _ => 0,
             },
-            _ if pa >= VIRTIO && pa < VIRTIO + 0x3000 => {
+            _ if pa >= VIRTIO && pa < VIRTIO_END => {
                 let offset = pa & 0xfff;
                 match (pa - VIRTIO) >> 12 {
                     0 => self.block.load(offset, size),
                     1 => self.keyboard.load(offset, size),
-                    _ => self.mouse.load(offset, size),
+                    2 => self.mouse.load(offset, size),
+                    3 => self.net.load(offset, size),
+                    4 => self.bridge.load(offset, size),
+                    _ => self.sound.load(offset, size),
                 }
             }
             _ => return None,
@@ -94,18 +114,38 @@ impl Devices {
             _ if pa >= PLIC && pa < PLIC + 0x40_0000 => self.plic.store(pa - PLIC, value as u32),
             _ if pa >= UART && pa < UART + 0x100 => self.uart.store(pa - UART, value as u8),
             _ if pa >= RTC && pa < RTC + 0x100 => {}
-            _ if pa >= VIRTIO && pa < VIRTIO + 0x3000 => {
+            _ if pa >= VIRTIO && pa < VIRTIO_END => {
                 let offset = pa & 0xfff;
                 match (pa - VIRTIO) >> 12 {
                     0 => self.block.store(offset, value as u32),
                     1 => self.keyboard.store(offset, value as u32),
-                    _ => self.mouse.store(offset, value as u32),
+                    2 => self.mouse.store(offset, value as u32),
+                    3 => self.net.line.store(offset, value as u32),
+                    4 => self.bridge.line.store(offset, value as u32),
+                    _ => {
+                        self.sound.line.store(offset, value as u32);
+                        if offset == 0x070 && value == 0 {
+                            self.sound.reset();
+                        }
+                    }
                 }
             }
             _ => return false,
         }
         self.update_lines();
         true
+    }
+
+    pub fn state(&mut self, s: &mut State) {
+        self.plic.state(s);
+        self.uart.state(s);
+        self.block.state(s);
+        self.keyboard.state(s);
+        self.mouse.state(s);
+        self.net.state(s);
+        self.bridge.state(s);
+        self.sound.state(s);
+        s.u32(&mut self.rtc_high);
     }
 }
 
@@ -160,6 +200,16 @@ impl Plic {
             0x20_0004 if v < 32 => self.claimed &= !(1 << v),
             _ => {}
         }
+    }
+
+    fn state(&mut self, s: &mut State) {
+        for priority in &mut self.priority {
+            s.u32(priority);
+        }
+        s.u32(&mut self.enabled);
+        s.u32(&mut self.threshold);
+        s.u32(&mut self.level);
+        s.u32(&mut self.claimed);
     }
 }
 
@@ -229,5 +279,18 @@ impl Uart {
             7 => self.scratch = v,
             _ => {}
         }
+    }
+
+    fn state(&mut self, s: &mut State) {
+        s.byte_queue(&mut self.input);
+        for v in [
+            &mut self.enable, &mut self.line_control, &mut self.modem_control, &mut self.scratch,
+        ] {
+            s.u8(v);
+        }
+        for v in &mut self.divisor {
+            s.u8(v);
+        }
+        s.bool(&mut self.transmit_empty);
     }
 }
