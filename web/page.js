@@ -16,7 +16,7 @@ function tell(text) {
   fading = setTimeout(() => show(''), 6000);
 }
 
-const whileRunning = ['add', 'backup', 'restore', 'restart'].map($);
+const whileRunning = ['play', 'add', 'backup', 'restore', 'restart'].map($);
 for (const item of whileRunning) item.disabled = true;
 
 function stop(text, button) {

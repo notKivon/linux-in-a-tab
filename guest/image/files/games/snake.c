@@ -111,9 +111,9 @@ static void draw(void) {
     XSetForeground(dpy, gc, 0xff4040);
     XFillArc(dpy, page, gc, PAD + food.x * CELL + 2, TOP + food.y * CELL + 2, CELL - 4, CELL - 4, 0, 360 * 64);
     int cx = game.width / 2, cy = TOP + H * CELL / 4;
-    if (state == 0) banner(cx, cy, "Swipe or press an arrow key", "");
+    if (state == 0) banner(cx, cy, "Swipe or use arrows", "");
     if (state == 2) banner(cx, cy, "Paused", "");
-    if (state == 3) banner(cx, cy, length == W * H ? "You won!" : record ? "New best score!" : "Game over", "Tap or press Enter");
+    if (state == 3) banner(cx, cy, length == W * H ? "You won!" : record ? "New best!" : "Game over", "Tap or press Enter");
 }
 
 int main(void) {

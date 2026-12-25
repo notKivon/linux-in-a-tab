@@ -6,6 +6,7 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 
 - Linux 6.18.71, GPL-2.0. Settings: `guest/kernel/kernel.config`.
 - [doomgeneric](https://github.com/ozkl/doomgeneric/tree/e257a09527062bfb986b6e5e0780839b6cbd5b71), GPL-2.0. Changes: `guest/image/files/games/doom.patch` and `doom-x11.c`.
+- NetHack, from Alpine's recipe. Changes: `guest/image/files/nethack.sh`.
 - [Peanut-GB](https://github.com/deltabeard/Peanut-GB/tree/d0bcca771c83a2638c93a9ae61f3d51f226dc905) and its MiniGB APU, MIT.
 - Game Boy games:
   [Libbet and the Magic Floor](https://github.com/pinobatch/libbet) by Damian Yerrick, Zlib;
@@ -22,6 +23,7 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 | alsa-lib | 1.2.16.1-r0 | LGPL-2.1-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/3d335f311df5b6b841bc6871fa1620dfad6f8a3c) |
 | apk-tools | 3.0.12-r0 | GPL-2.0-only | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/74d7fe0883904788d06129b5afcdb6fc6e7a33ea) |
 | bash | 5.3.9-r2 | GPL-3.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/052899da729dfcd14a202ddd63e5d5cc5e2fb533) |
+| brogue | 1.15.1-r0 | AGPL-3.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/463d6594e400057875c0524117bf280f48b17d47) |
 | brotli | 1.2.1-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/e3aa9d35acbcb4c1f595629ed44299f586ccca59) |
 | bubblewrap | 0.13.1-r1 | LGPL-2.1-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/75c62e8e6405b6664f220b895cedd6372f69f022) |
 | busybox | 1.38.0-r9 | GPL-2.0-only | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/670c4c332e98ff2e88db95867c088c82161d1cf5) |
@@ -56,6 +58,7 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 | glib | 2.90.2-r0 | LGPL-2.1-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/fa4232ca1f91623a9a0ddc8c22818f2b38c5895d) |
 | glycin | 2.2.6-r0 | MPL-2.0 OR LGPL-2.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/2e4366ced7882ca3505395a742d0835308c9a33e) |
 | gmp | 6.3.0-r4 | LGPL-3.0-or-later OR GPL-2.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/206e7b39f7884d62a174aba4d33a42454518c1c2) |
+| gnuchess | 6.3.0-r0 | GPL-3.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/8968d2a7672e652b19b51ce51fc0b0f21768793b) |
 | graphite2 | 1.3.15-r0 | LGPL-2.1-or-later OR MPL-1.1 | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/13d7ebc2bf207f3915898a3c1e70cc716f491bd3) |
 | harfbuzz | 15.1.0-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/ca4d252888975e4719c2fb137d54af377062d39c) |
 | htop | 3.5.3-r0 | GPL-2.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/1990f80f3b7256ab7b2d0d3fe262dc6b75f5846b) |
@@ -118,7 +121,6 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 | libxt | 1.3.1-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/60222ebeadec75e483e49194130c6963d0fcbf75) |
 | lsof | 4.99.7-r0 | custom | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/4fd324540e575bb9532ec93c4e6cc0b570c55491) |
 | lua5.4 | 5.4.9-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/afbfdee5c8d567b6d0fc35dc66573ab579f413fb) |
-| micro-tetris | 1.5.0-r0 | ISC | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/c74b521fa83f0cab8e94cca330d49ced886a62f4) |
 | mkfontscale | 1.2.4-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/e4301c788920ece9e1cd96dfa9d0ea6e7875e755) |
 | mpdecimal | 4.0.1-r0 | BSD-2-Clause | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/c0519b85456e9b838e3142e1d233aab0b433b476) |
 | mpg123 | 1.33.7-r0 | LGPL-2.1-only | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/a4df9227a8dc3521460bdfeea72c1c34a588795a) |
@@ -138,11 +140,13 @@ GPL, LGPL or MPL licence, with Alpine's patches and build recipes.
 | pkgconf | 3.0.11-r0 | ISC | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/6de79cdf14142580a42903059dc55f32fcec8ece) |
 | python3 | 3.14.11-r0 | PSF-2.0 | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/30e4c1c626052d2b05c8db4e5f6b56cb00a5bcd3) |
 | readline | 8.3.3-r1 | GPL-3.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/a854c03acdac188901fb012f7acbee70a36e8041) |
+| sdl2-compat | 2.32.74-r0 | Zlib | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/0b88fb6248839d4c24fc43233dc647a7063d1fe1) |
+| sdl2_image | 2.8.12-r0 | Zlib | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/56f62083910478e306efe0f2d1125c4856951e18) |
+| sdl3 | 3.4.20-r0 | Zlib | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/1744fe8cc40d2baca9292598f37e4e88f87afdd4) |
 | shared-mime-info | 2.4-r7 | GPL-2.0-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/74df86bcbb3a36bdffe8a4738fadbd44ede405bc) |
 | sqlite | 3.54.1-r1 | blessing | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/ddb607fc6a9760030870a64faf14e207f5aa8b4c) |
 | tcc | 0.9.27_git20260714-r1 | LGPL-2.1-or-later | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/7d28fa03ec6ea53097d6035da0db66a9a9015b31) |
 | tiff | 4.7.2-r0 | libtiff | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/3d43d2988fa7c8f32ad9fc8974eef6688aac04de) |
-| tty-solitaire | 1.4.1-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/568d5567d8f155e2443f49f9548d869fc8cddfa2) |
 | util-linux | 2.42.4-r3 | BSD-3-Clause, LGPL-2.1-or-later, Public-Domain | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/087ea48145e24307010ba91f403c5ff8f402568c) |
 | util-macros | 1.20.2-r0 | MIT | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/ff5bcaba738490af891f11024ced8940d8f9eeb4) |
 | wget | 1.25.0-r3 | GPL-3.0-or-later WITH OpenSSL-Exception | [recipe](https://gitlab.alpinelinux.org/alpine/aports/-/commit/7a02ccbc115c031eddb5836df5ed9bf41fb3bd8a) |

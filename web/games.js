@@ -13,14 +13,14 @@ const GAMES = {
   brogue: {
     stick: ARROWS,
     actions: [['Explore', 'KeyX'], ['Stairs', 'ShiftLeft', 'Period'], ['Search', 'KeyS'], ['Rest', 'KeyZ']],
-    extras: [['Items', 'KeyI'], ['Throw', 'KeyT'], ['Enter', 'Enter'], ['Esc', 'Escape']],
+    extras: [['New', 'KeyN'], ['Items', 'KeyI'], ['Throw', 'KeyT'], ['Enter', 'Enter'], ['Esc', 'Escape']],
   },
   chess: {},
   doom: {
     captures: true,
     stick: ['ArrowUp', 'ArrowDown', 'KeyA', 'KeyD'],
     actions: [['Fire', 'ControlLeft'], ['Use', 'Space']],
-    extras: [['Weapon', 'wheel'], ['Map', 'Tab'], ['Yes', 'KeyY'], ['Enter', 'Enter'], ['Menu', 'Escape']],
+    extras: [['Weapon', 'wheel'], ['Map', 'Tab'], ['Yes', 'KeyY'], ['Enter', 'Enter'], ['Esc', 'Escape']],
   },
   gameboy: {
     stick: ARROWS,
@@ -31,7 +31,7 @@ const GAMES = {
   nethack: {
     stick: ['KeyK', 'KeyJ', 'KeyH', 'KeyL'], corners: ['KeyY', 'KeyU', 'KeyB', 'KeyN'],
     actions: [['Pick up', 'Comma'], ['Search', 'KeyS'], ['Down', 'ShiftLeft', 'Period'], ['Up', 'ShiftLeft', 'Comma']],
-    extras: [['Items', 'KeyI'], ['Eat', 'KeyE'], ['Open', 'KeyO'], ['Yes', 'KeyY'], ['Space', 'Space'], ['Esc', 'Escape']],
+    extras: [['Items', 'KeyI'], ['Eat', 'KeyE'], ['Yes', 'KeyY'], ['No', 'KeyN'], ['Enter', 'Enter'], ['Esc', 'Escape']],
   },
   snake: { stick: ARROWS },
   solitaire: {},
@@ -42,10 +42,25 @@ const GAMES = {
   },
 };
 
+// What Games in the page's menu offers, as in guest/image/files/menu.
+const MENU = {
+  2048: '2048', Brogue: 'brogue', Chess: 'chess', Doom: 'doom', 'Doom 2': 'doom 2', 'Game Boy': 'gameboy',
+  Minesweeper: 'mines', NetHack: 'xterm -name nethack -title NetHack -e nethack', Snake: 'snake',
+  Solitaire: 'solitaire', Tetris: 'tetris',
+};
+
 export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, KEYS }) {
   const screen = $('screen');
   let game = null, area = null, last = '', heard = 0;
   let zoomed = true; // Phones can switch back to the whole desktop.
+
+  $('play').onclick = () => $('games').showModal();
+  for (const [name, command] of Object.entries(MENU)) {
+    const choice = document.createElement('button');
+    choice.textContent = name;
+    choice.onclick = () => send('open', { command });
+    $('games').querySelector('p').append(choice);
+  }
 
   // On-screen buttons
 
@@ -123,9 +138,10 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
     const row = make('extras', pad);
     for (const extra of extras) makeButton(row, extra);
     const desktop = make('button', row, 'Desktop');
-    desktop.onclick = () => {
+    // Touching the pad never makes a click.
+    desktop.onpointerup = () => {
       zoomed = !zoomed;
-      desktop.textContent = zoomed ? 'Desktop' : 'Back to game';
+      desktop.textContent = zoomed ? 'Desktop' : 'Game';
       arrange();
     };
     if (stick) makeStick(pad, stick, corners);
@@ -239,7 +255,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
     for (const index of [0, 1, 2]) button(index, false);
     press(KEYS.Escape, true);
     press(KEYS.Escape, false);
-    tell('Click the game to play on.');
+    tell('Click to use the mouse.');
   });
 
   function change(text) {
@@ -259,7 +275,7 @@ export function setUpGames({ canvas, send, press, button, wheel, zoomTo, tell, K
       if (next) {
         makePad(GAMES[next]);
         [px, py] = [width / 2, height / 2];
-        if (GAMES[next].captures && !phone.matches) tell('Click the game to use the mouse.');
+        if (GAMES[next].captures && !phone.matches) tell('Click to use the mouse.');
       }
     }
     arrange();

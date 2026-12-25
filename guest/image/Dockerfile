@@ -28,14 +28,20 @@ RUN apk add --no-cache abuild gcc musl-dev binutils fox
 COPY files/no-gl.sh /
 RUN sh /no-gl.sh /usr/lib/libFOX-1.6.so.0
 
+FROM alpine:3.25 AS nethack
+RUN apk add --no-cache alpine-sdk ncurses-dev linux-headers lua5.4-dev groff curl
+COPY files/nethack.sh /
+RUN sh /nethack.sh
+
 FROM alpine:3.25
 COPY --from=no-gl /no-gl.apk /
-RUN apk add --no-cache --allow-untrusted /no-gl.apk xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
+COPY --from=nethack /nethack.apk /
+RUN apk add --no-cache --allow-untrusted /no-gl.apk /nethack.apk xorg-server xf86-video-fbdev xf86-input-evdev xinit xrdb xset xsetroot \
     icewm xterm xfe xfe-xfw xfe-xfi xcalc xclock xeyes font-terminus font-dejavu font-misc-misc font-adobe-100dpi \
     htop fastfetch nano less python3 lua5.4 tcc tcc-dev musl-dev \
     dillo curl mpg123 alsa-lib \
-    brogue gnuchess libxft nethack freedoom ncurses-terminfo \
- && rm /no-gl.apk && ! find / -xdev -name 'libLLVM*' | grep .
+    brogue gnuchess libxft freedoom ncurses-terminfo \
+ && rm /no-gl.apk /nethack.apk && ! find / -xdev -name 'libLLVM*' | grep .
 COPY --from=programs /games/ /usr/bin/
 COPY --from=programs ["/gb/", "/root/Game Boy/"]
 COPY files/inittab /etc/inittab

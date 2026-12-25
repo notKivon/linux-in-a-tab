@@ -2,7 +2,7 @@
 
 A RISC-V emulator written in Rust that boots a Linux desktop in your browser. Try it at [linux.11123334.xyz](https://linux.11123334.xyz).
 
-It has a file manager, text editor, web browser, terminal and games, including Doom with sound. Your browser saves the desktop and resumes it when you return.
+It has a file manager, text editor, web browser, terminal and games, including Doom, chess and a Game Boy player. Your browser saves the desktop and resumes it when you return.
 
 After building, run it locally with:
 
@@ -15,7 +15,9 @@ This opens http://localhost:8086.
 - **Add files** by dropping them on the page. They go to the home folder.
 - **Get files out** by right-clicking them in Files and choosing **Send to your computer**, or with `download FILE` in the terminal.
 - **Install programs** with `apk add NAME`.
-- **On a phone**, tap to click, hold to right-click, and drag with one finger. Two fingers scroll or zoom.
+- **In Doom**, click to capture the mouse and press Esc to release it. WASD moves, E opens doors, and scrolling changes weapon.
+- **For Game Boy games**, drop `.gb` files on the page.
+- **On a phone**, tap to click, hold to right-click, and drag with one finger. Two fingers scroll or zoom. Open games from **Menu**.
 
 Backups, restarting and erasing are in **Menu**.
 
@@ -66,6 +68,7 @@ If you changed the kernel or desktop, run `guest/sources.py` and publish `build/
 | Network relay | `worker/relay.js` |
 | Linux kernel | `guest/kernel` |
 | Alpine Linux desktop | `guest/image` |
+| Games and touch controls | `guest/image/files/games`, `web/games.js` |
 
 The disk is split into 256 KB pieces that are downloaded as Linux reads them. `tools/record-chunks.mjs` works out which ones each program needs, so they can be fetched early.
 

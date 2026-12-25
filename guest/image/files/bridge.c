@@ -70,8 +70,11 @@ static void read_all(void *to, size_t n)
 
 static void send_message(char type, const void *from, uint32_t n)
 {
-    unsigned char head[5] = { type, n, n >> 8, n >> 16, n >> 24 };
-    if (write_all(port, head, 5) || write_all(port, from, n)) {
+    unsigned char head[5 + 1024] = { type, n, n >> 8, n >> 16, n >> 24 };
+    // Short messages go in one piece, as active-window also writes here.
+    uint32_t with = n <= 1024 ? n : 0;
+    memcpy(head + 5, from, with);
+    if (write_all(port, head, 5 + with) || write_all(port, (char *)from + with, n - with)) {
         perror("download");
         exit(1);
     }
@@ -214,6 +217,20 @@ static void serve(void)
             settimeofday(&now, NULL);
             break;
         }
+        case 'O':
+            // Opens a program on the desktop.
+            if (fork() == 0) {
+                signal(SIGCHLD, SIG_DFL);
+                setsid();
+                setenv("HOME", HOME, 1);
+                setenv("USER", "root", 1);
+                setenv("DISPLAY", ":0", 1);
+                setenv("PATH", "/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin", 1);
+                if (chdir(HOME) == 0)
+                    execl("/bin/sh", "sh", "-c", data, NULL);
+                _exit(1);
+            }
+            break;
         case 'R':
             if (fork() == 0) {
                 execlp("reboot", "reboot", NULL);

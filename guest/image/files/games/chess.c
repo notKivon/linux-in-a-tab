@@ -97,13 +97,13 @@ static void next_turn(void) {
     result = 0;
     if (!legal_count) {
         int black = position()->black;
-        result = !in_check(position(), black) ? "Stalemate: a draw" : black == player_black ? "Checkmate: you lost" : "Checkmate: you won!";
+        result = !in_check(position(), black) ? "Stalemate" : black == player_black ? "Checkmate: you lost" : "Checkmate: you won!";
     } else if (repeats >= 2) {
-        result = "Position repeated: a draw";
+        result = "Draw by repetition";
     } else if (position()->quiet >= 100 || played == MOST) {
-        result = "50 moves without progress: a draw";
+        result = "Draw by 50-move rule";
     } else if (too_few_pieces()) {
-        result = "Too few pieces left: a draw";
+        result = "Draw by insufficient material";
     }
     selected = promoting = -1, dragging = 0;
     if (!result && position()->black != player_black) ask_engine();
@@ -299,8 +299,8 @@ static void draw(void) {
             bevel(PICK_X + i * SQUARE, PICK_Y, SQUARE, SQUARE, 0);
             draw_piece(player_black ? "qrbn"[i] : "QRBN"[i], PICK_X + i * SQUARE + SQUARE / 2, PICK_Y + SQUARE / 2);
         }
-    const char *status = result ? result : fd_watched < 0 ? "The computer player stopped working"
-        : thinking ? "Thinking..." : check ? "Check! Your move" : "Your move";
+    const char *status = result ? result : fd_watched < 0 ? "Chess engine stopped"
+        : thinking ? "Thinking..." : check ? "Check!" : "Your move";
     text(BLACK, 16, SIZE / 2, TOP + SQUARE * 8 + STATUS / 2 + 2, status);
 }
 

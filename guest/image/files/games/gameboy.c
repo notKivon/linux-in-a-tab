@@ -231,7 +231,7 @@ static void draw(void) {
         fill(on ? NAVY : WHITE, 10, LIST_Y + i * ROW, game.width - 20, ROW - 2);
         text_at(on ? WHITE : BLACK, 16, 20, LIST_Y + i * ROW + ROW / 2 - 1, s);
     }
-    text(BLACK, 16, game.width / 2, game.height - 17, problem[0] ? problem : "Put .gb files in your home folder");
+    text(BLACK, 16, game.width / 2, game.height - 17, problem[0] ? problem : "Add .gb files to Home");
 }
 
 static int shm_failed;

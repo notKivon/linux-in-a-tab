@@ -164,9 +164,9 @@ static void undo(void) {
 static void press(int x, int y, int b) {
     int i;
     if (b != 1) return;
-    if (inside(x, y, PAD, 8, 90, 30) || won) return deal();
+    if (inside(x, y, PAD, 5, 90, 30) || won) return deal();
     if (inside(x, y, PAD + 98, 8, 64, 30)) return undo();
-    if (inside(x, y, PAD + 170, 8, 90, 30)) {
+    if (inside(x, y, PAD + 170, 5, 112, 30)) {
         next_deal = !next_deal;
         return deal();
     }
@@ -258,7 +258,7 @@ static void draw(void) {
     fill(GREY, 0, 0, WIDTH, 40);
     button(PAD, 5, 90, 30, "New game", 0);
     button(PAD + 98, 5, 64, 30, "Undo", 0);
-    button(PAD + 170, 5, 90, 30, next_deal ? "Draw: 3" : "Draw: 1", 0);
+    button(PAD + 170, 5, 112, 30, next_deal ? "Next deal: 3" : "Next deal: 1", 0);
     snprintf(s, sizeof s, "Moves %d  Wins %d", t.moves, wins);
     text_at(BLACK, 16, WIDTH - PAD - strlen(s) * 8, 20, s);
     for (int p = 0; p < PILES; p++) {
@@ -279,7 +279,7 @@ static void draw(void) {
     if (from >= 0 && dragging)
         for (int i = grabbed; i < t.count[from]; i++)
             draw_card(mouse_x - grab_x, mouse_y - grab_y + (i - grabbed) * 24, t.card[from][i], 1);
-    if (won) banner(WIDTH / 2, 320, "You won!", "Tap for a new game");
+    if (won) banner(WIDTH / 2, 320, "You won!", "Tap to restart");
 }
 
 #ifndef TEST

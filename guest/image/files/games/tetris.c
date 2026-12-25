@@ -313,7 +313,7 @@ static void draw(void) {
     button(sx, BUTTON_Y, sw, 28, "New game", 0);
     button(sx, BUTTON_Y + 36, sw, 28, state == 1 ? "Resume" : "Pause", 0);
     if (state == 1) banner(PAD + W * CELL / 2, PAD + H * CELL / 3, "Paused", "");
-    if (state == 2) banner(PAD + W * CELL / 2, PAD + H * CELL / 3, record ? "New best score!" : "Game over", "Tap or press Enter");
+    if (state == 2) banner(PAD + W * CELL / 2, PAD + H * CELL / 3, record ? "New best!" : "Game over", "Tap or press Enter");
 }
 
 int main(void) {

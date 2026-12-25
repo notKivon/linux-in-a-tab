@@ -169,8 +169,8 @@ static void draw(void) {
         }
     }
     int cx = game.width / 2, cy = TOP + place(N) / 2;
-    if (over) banner(cx, cy, "No moves left", "Undo, or start a new game");
-    else if (told == 1 && !sliding) banner(cx, cy, "You made 2048!", "Keep going");
+    if (over) banner(cx, cy, "No moves left", "");
+    else if (told == 1 && !sliding) banner(cx, cy, "You made 2048!", "");
 }
 
 int main(void) {

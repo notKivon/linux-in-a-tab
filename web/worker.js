@@ -385,6 +385,7 @@ const running = {
     fill(encode(text));
     emu.serial_input();
   },
+  open({ command }) { message('O', encode(command)); },
   // The page is being hidden, and may not be back.
   save() { nextSave = 0; },
   files({ files }) {
